@@ -24,6 +24,8 @@ export interface RouteRequest {
   prompt: string;
   notebookContext?: string;
   pageContextProvider?: MissingContextProvider;
+  /** Return the model's text untouched. Needed when code, not a person, reads the answer. */
+  verbatim?: boolean;
 }
 
 export interface RouteResult {
@@ -373,9 +375,11 @@ export async function routeAIRequest(request: RouteRequest, _registry?: Provider
     tokensUsed += Math.ceil((answerA.length + answerB.length + critiqueA.length + critiqueB.length) / 4);
   }
 
-  const styled = await applyStylePass(finalRaw, async (prompt) =>
-    callModel({ provider: gemini, model: pickModel(gemini, 1), messages: [{ role: "user", content: prompt }] }),
-  );
+  const styled = request.verbatim
+    ? finalRaw
+    : await applyStylePass(finalRaw, async (prompt) =>
+        callModel({ provider: gemini, model: pickModel(gemini, 1), messages: [{ role: "user", content: prompt }] }),
+      );
 
   tokensUsed += Math.ceil((finalRaw.length + styled.length) / 4);
 

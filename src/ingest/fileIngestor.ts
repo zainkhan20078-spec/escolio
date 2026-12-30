@@ -1,4 +1,5 @@
 import type * as PdfjsDist from "pdfjs-dist";
+import { recognizeText } from "./textRecognition";
 import { unzipSync } from "fflate";
 
 const MAX_INPUT_FILE_BYTES = 50 * 1024 * 1024;
@@ -28,10 +29,14 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return bytes.slice().buffer;
 }
 
-// Heavy parsers (pdf.js, tesseract, unrar) are loaded on demand so
+// Heavy parsers (pdf.js, tesseract) are loaded on demand so
 // they never sit in the startup path of the extension.
 async function extractPdfText(data: Uint8Array): Promise<string> {
   const pdfjsLib: typeof PdfjsDist = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  if (!pdfjsLib.GlobalWorkerOptions.workerSrc && typeof Worker !== "undefined") {
+    const { default: workerUrl } = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
+    pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+  }
   const loadingTask = pdfjsLib.getDocument({ data });
   const pdf = await loadingTask.promise;
   const lines: string[] = [];
@@ -108,15 +113,7 @@ async function extractDocxText(data: Uint8Array): Promise<string> {
 }
 
 async function extractImageText(data: Uint8Array): Promise<string> {
-  const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("spa+eng");
-  try {
-    const imageBlob = new Blob([toArrayBuffer(data)], { type: "image/png" });
-    const { data: ocrData } = await worker.recognize(imageBlob);
-    return ocrData.text;
-  } finally {
-    await worker.terminate();
-  }
+  return recognizeText(new Blob([toArrayBuffer(data)], { type: "image/png" }));
 }
 
 async function parseSingleFile(params: {
@@ -220,48 +217,6 @@ async function extractZipEntries(
     }));
 }
 
-async function extractRarEntries(
-  fileName: string,
-  bytes: Uint8Array,
-): Promise<Array<{ name: string; bytes: Uint8Array }>> {
-  const { createExtractorFromData } = await import("node-unrar-js");
-  const extractor = await createExtractorFromData({ data: toArrayBuffer(bytes) });
-  const headers: Array<{ name: string; flags: { directory: boolean }; unpSize: number }> = [];
-  let totalUncompressedBytes = 0;
-  for (const header of extractor.getFileList().fileHeaders) {
-    if (headers.length >= MAX_ARCHIVE_ENTRIES) {
-      throw new Error(`Archive contains more than ${MAX_ARCHIVE_ENTRIES} files.`);
-    }
-    headers.push(header);
-    if (header.flags.directory) {
-      continue;
-    }
-    if (!Number.isFinite(header.unpSize) || header.unpSize < 0 || header.unpSize > MAX_ARCHIVE_ENTRY_BYTES) {
-      throw new Error(`Archive file exceeds the ${MAX_ARCHIVE_ENTRY_BYTES / (1024 * 1024)} MB per-file limit.`);
-    }
-    totalUncompressedBytes += header.unpSize;
-  }
-  if (totalUncompressedBytes > MAX_ARCHIVE_TOTAL_BYTES) {
-    throw new Error(`Archive exceeds the ${MAX_ARCHIVE_TOTAL_BYTES / (1024 * 1024)} MB expanded-size limit.`);
-  }
-
-  const extracted = extractor.extract({ files: headers.map((header) => header.name) });
-  const entries: Array<{ name: string; bytes: Uint8Array }> = [];
-
-  for (const file of extracted.files) {
-    if (file.fileHeader.flags.directory || !file.extraction) {
-      continue;
-    }
-
-    entries.push({
-      name: `${fileName}:${file.fileHeader.name}`,
-      bytes: file.extraction,
-    });
-  }
-
-  return entries;
-}
-
 async function parseArchive(file: File, bytes: Uint8Array): Promise<{ items: IngestedContent[]; warnings: string[] }> {
   const extension = extOf(file.name);
   const warnings: string[] = [];
@@ -269,8 +224,6 @@ async function parseArchive(file: File, bytes: Uint8Array): Promise<{ items: Ing
 
   if (extension === "zip") {
     entries = await extractZipEntries(file.name, bytes);
-  } else if (extension === "rar") {
-    entries = await extractRarEntries(file.name, bytes);
   }
 
   const parsedItems: IngestedContent[] = [];
@@ -318,7 +271,12 @@ export async function ingestFiles(files: File[]): Promise<IngestionSummary> {
     const bytes = new Uint8Array(buffer);
     const extension = extOf(file.name);
 
-    if (extension === "zip" || extension === "rar") {
+    if (extension === "rar") {
+      // The available RAR readers generate code at run time, which extensions may not do.
+      throw new Error("RAR files cannot be opened here. Extract the files, or make a ZIP, and add that instead.");
+    }
+
+    if (extension === "zip") {
       const archiveResult = await parseArchive(file, bytes);
       items.push(...archiveResult.items);
       warnings.push(...archiveResult.warnings);

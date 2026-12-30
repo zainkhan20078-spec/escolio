@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { FileUp } from "lucide-react";
 import { ingestFiles } from "../ingest/fileIngestor";
 
 interface FileDropZoneProps {
@@ -7,7 +8,7 @@ interface FileDropZoneProps {
 
 export function FileDropZone({ onTextIngested }: FileDropZoneProps) {
   const [isDragging, setIsDragging] = useState(false);
-  const [status, setStatus] = useState("Drop files here: PDF, TXT, MD, DOCX, PNG/JPG, ZIP, RAR.");
+  const [status, setStatus] = useState("Text from your files is added to this notebook.");
   const [busy, setBusy] = useState(false);
 
   const handleFiles = async (fileList: FileList | null) => {
@@ -24,21 +25,20 @@ export function FileDropZone({ onTextIngested }: FileDropZoneProps) {
       }
 
       if (summary.warnings.length > 0) {
-        setStatus(`Imported with warnings: ${summary.warnings.join(" | ")}`);
+        setStatus(`Imported with warnings: ${summary.warnings.join(". ")}`);
       } else {
-        setStatus(`Imported ${summary.items.length} source files.`);
+        setStatus(`Imported ${summary.items.length} ${summary.items.length === 1 ? "file" : "files"}.`);
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown ingestion error";
-      setStatus(`Ingestion failed: ${message}`);
+      const message = error instanceof Error ? error.message : "Unknown error";
+      setStatus(`Import failed: ${message} Try another file.`);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <section className="space-y-3 rounded-md border border-slate-700 bg-slate-900 p-4">
-      <h3 className="text-lg font-semibold text-slate-100">Universal File Ingestion</h3>
+    <section className="drop">
       <label
         onDragOver={(event) => {
           event.preventDefault();
@@ -50,24 +50,24 @@ export function FileDropZone({ onTextIngested }: FileDropZoneProps) {
           setIsDragging(false);
           void handleFiles(event.dataTransfer.files);
         }}
-        className={`block rounded-md border-2 border-dashed px-4 py-8 text-center text-sm transition ${
-          isDragging ? "border-indigo-400 bg-slate-950 text-slate-100" : "border-slate-600 text-slate-300"
-        }`}
+        className={isDragging ? "drop-target is-over" : "drop-target"}
       >
         <input
           type="file"
           multiple
-          className="hidden"
+          className="sr-only"
           onChange={(event) => {
             void handleFiles(event.target.files);
             event.target.value = "";
           }}
         />
-        <span className="font-medium">Drag and drop files, or click to browse</span>
-        <p className="mt-2 text-xs text-slate-400">Processing is local-first in browser memory.</p>
+        <FileUp size={18} strokeWidth={1.75} aria-hidden="true" />
+        <span>Drop files or choose from your computer</span>
+        <small>PDF, DOCX, TXT, MD, PNG, JPG or ZIP. Files are read on this device.</small>
       </label>
-
-      <p className="text-sm text-slate-300">{busy ? "Processing files..." : status}</p>
+      <p className="panel-note" role="status">
+        {busy ? "Reading files..." : status}
+      </p>
     </section>
   );
 }

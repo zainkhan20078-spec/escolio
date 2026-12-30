@@ -105,33 +105,41 @@ export function convertMathAstToPlainText(serializedMathAst: string): { text: st
   };
 }
 
-export function translateNotebookPayloadToDocText(payload: unknown): DocsTranslationResult {
-  const payloadObject = asObject(payload);
+const DEFAULT_SECTIONS = [
+  { id: "math", name: "Math" },
+  { id: "physics", name: "Physics" },
+  { id: "lengua", name: "Lengua" },
+  { id: "aiChat", name: "AI Assistant" },
+];
 
-  if (!payloadObject) {
-    return {
-      textToAppend: "",
-      usedEquationFallback: false,
-    };
+/**
+ * The text of a notebook's Google Doc: one section per subject with notes, in the order given.
+ * Content without a listed subject still gets a section, so nothing is left out silently.
+ */
+export function translateNotebookPayloadToDocText(
+  payload: unknown,
+  subjects: Array<{ id: string; name: string }> = [],
+): DocsTranslationResult {
+  const content = asObject(payload) ?? {};
+  const names = new Map(
+    [...subjects, ...DEFAULT_SECTIONS.filter(({ id }) => !subjects.some((s) => s.id === id))].map(({ id, name }) => [
+      id,
+      name,
+    ]),
+  );
+  for (const id of Object.keys(content)) {
+    if (!names.has(id)) names.set(id, "Other notes");
   }
 
-  const mathRaw = safeString(payloadObject.math);
-  const physicsRaw = safeString(payloadObject.physics);
-  const lenguaRaw = safeString(payloadObject.lengua);
-  const aiRaw = safeString(payloadObject.aiChat);
-
-  const mathConversion = convertMathAstToPlainText(mathRaw);
-
+  let usedEquationFallback = false;
   const sections: string[] = [];
-  if (mathConversion.text.trim()) sections.push(`Math\n${mathConversion.text.trim()}`);
-  if (physicsRaw.trim()) sections.push(`Physics\n${physicsRaw.trim()}`);
-  if (lenguaRaw.trim()) sections.push(`Lengua\n${lenguaRaw.trim()}`);
-  if (aiRaw.trim()) sections.push(`AI Chat\n${aiRaw.trim()}`);
+  for (const [id, name] of names) {
+    // Equation documents become readable text; anything else passes through unchanged.
+    const { text, usedFallback } = convertMathAstToPlainText(safeString(content[id]));
+    if (!text.trim()) continue;
+    usedEquationFallback ||= usedFallback;
+    sections.push(`${name}\n${text.trim()}`);
+  }
 
-  const textToAppend = sections.join("\n\n") + (sections.length > 0 ? "\n" : "");
-
-  return {
-    textToAppend,
-    usedEquationFallback: mathConversion.usedFallback,
-  };
+  return { textToAppend: sections.length > 0 ? `${sections.join("\n\n")}\n` : "", usedEquationFallback };
 }

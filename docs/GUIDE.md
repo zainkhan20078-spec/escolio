@@ -1,205 +1,194 @@
-# StudyForge user and developer guide
+# Escolio guide
 
-Local-first Chrome Manifest V3 extension for advanced study workflows: custom editors, Google Docs sync, dyslexia training, AI routing, ingestion/OCR, and agentic automation.
+The first part is for students using Escolio. The second, [developer setup](#developer-setup), is for building it.
 
-## Stack
+Contents: [notebooks and subjects](#notebooks-and-subjects), [writing maths](#writing-maths), [templates](#templates), [notes](#notes), [files](#files), [search](#search), [AI key](#ai-key), [browser agent](#browser-agent), [Google Docs sync](#google-docs-sync), [backup](#backup), [shortcuts](#shortcuts), [other tools](#other-tools).
 
-- React + Vite + TypeScript
-- Tailwind CSS
-- Dexie (IndexedDB)
-- Chrome Extension Manifest V3
+## Opening Escolio
 
-## Core Features by Phase
+Click the toolbar button to open the side panel. In a narrow panel, the bar at the top switches between **Notes**, **Search**, **Progress** and **Help**, and the notebook name opens the list of notebooks. In a wide window the same things sit in a bar on the left. The extension's options page shows the wide layout in a full tab.
 
-- Phase 0: Project setup, full Dexie schema, export/import backup safety.
-- Phase 1: Notebook shell, dynamic tabs, feature toggles, offline queue status.
-- Phase 2: Zero-dependency custom Math/Physics/Lengua editors with macros and AST.
-- Phase 3: Help tab, global hotkey registry, manual toolbars, contextual popup help.
-- Phase 4: Google OAuth + Drive folder/doc sync + human-speed typewriter writer.
-- Phase 5: Local dyslexia typo injection with protected spans + clean backup/restore.
-- Phase 6: Universal file ingestion (PDF/DOCX/TXT/MD/ZIP/RAR/images), full-page capture, OCR screen reader.
-- Phase 7: AI provider/key pool with at-rest encryption, multi-model router, style pass constraints.
-- Phase 8: Natural language doc commands, section-aware insertion, live highlighting while writing.
-- Phase 9: Human-like web agent (watch/auto modes), anti-bot simulation, CAPTCHA handling pipeline.
+Notes are saved on your device as you type.
 
-## Prerequisites
+## Notebooks and subjects
 
-- Node.js 22.15+ (the test tools need it; the build runs on 22.13)
-- npm
-- Google Chrome
+Make a notebook with the **+** beside Notebooks. Each starts with Math, Physics, Lengua and AI Assistant. The menu beside a notebook or subject renames, reorders or removes it.
 
-## Install
+- **Add subject** creates a page of your own, written as plain text.
+- **Archive subject** hides a subject and keeps its notes. Restore it, or delete it for good, from **Archived subjects**.
+- Turning a subject off in notebook settings archives it.
+- Deleting a notebook removes its notes from this device and cannot be undone.
+
+**Progress** shows the word count of every subject and the state of Google Docs sync. Choose a subject to open it.
+
+## Writing maths
+
+Math and Physics pages hold note lines and equations. Press on the empty part of the page to continue writing.
+
+![A maths page with worked equations](media/editor.png)
+
+Add a structure from the strip above the page (fraction, power, root, subscript, parentheses, vector, derivative, limit, integral), or insert a template. Each structure has fields:
+
+| Key | What it does |
+| --- | --- |
+| Tab, Shift+Tab | Next or previous field |
+| Arrow keys | Move to the neighbouring field |
+| Enter | Next field; after the last one, a new note line |
+| Shift+Enter | New note line under the equation |
+| Ctrl+M | From a note line, add an equation below |
+| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y | Undo and redo |
+
+You can also type a command in an empty equation and press Space: `\frac`, `\der`, `\vec`, `\lim`, `\pow`, `\sub`, `\sqrt`, `\paren`, and on Physics pages `\int`.
+
+A matrix is written as `[a b; c d]` and a determinant as `|a b; c d|`.
+
+The buttons beside an equation copy or delete it. **Copy all**, in the page menu, copies the whole page as text. **Preview** shows the finished page.
+
+![The same page in Preview](media/preview.png)
+
+Physics pages also offer unit and symbol buttons. In a physics note line, `\ohm`, `\mps`, `\si` and `\int` followed by Space write Ω, m/s, an SI placeholder and ∫.
+
+## Templates
+
+Choose **Templates** and search by name or topic. The new equation goes after the line you were on, with letters in place of values for you to overwrite.
+
+- Maths: algebra (equations, matrices, determinants, systems), calculus (limit, derivative, integral, tangent), functions, trigonometry, analytic geometry and probability.
+- Physics: mechanics, fields, electromagnetism, circuits, waves and optics, and modern physics.
+
+Syllabuses differ between autonomous communities, so check formulas and notation against your own.
+
+## Notes
+
+Lengua and your own subjects are plain writing pages. Lengua has buttons for á, é, ñ, ¿ and ¡, spelling checked in Spanish, and commands followed by Space: `\a` `\e` `\i` `\o` `\u` `\n` `\dia` (ü) `\abrirpreg` `\abrirexcl`.
+
+## Files
+
+**Import study material** in the page menu adds the text of files to your notebook. **Add files** in Search uses them as context for one question. Accepted: PDF, DOCX, TXT, MD, PNG, JPG and ZIP. A PDF made of scanned pages has no text to extract; add the pages as images instead.
+
+Files are processed on your computer. Images are read by text recognition that ships with the extension, in Spanish and English, so it works offline. Check the result: handwriting and formulas are often misread.
+
+Limits: 50 files and 100 MB per batch, 50 MB per file, and for archives 500 entries, 25 MB per entry and 100 MB unpacked.
+
+**Read the screen** (Alt+S, or **Screen** in Search) captures the visible tab and runs the same text recognition. Alt+S adds the text to the notebook's AI Assistant notes.
+
+## Search
+
+![Search results across notebooks](media/search.png)
+
+Typing in Search lists matching passages from all your notebooks without sending anything. You can then:
+
+- **Ask** your AI provider, with the matching passages and anything you added below as context.
+- **Drive**: search your Google Drive. Google asks you to sign in the first time.
+- **This page**: include the text of the page in your current tab. Chrome's own pages cannot be read.
+- **Screen**: include the text visible on screen.
+- **Add files**: include files.
+- **Web**: open a Google results tab for the words you typed. Open a result and press **This page** to use it in a question.
+
+## AI key
+
+1. Create a key on your provider's website. Gemini, Groq and OpenRouter are already listed.
+2. Choose **AI key** at the bottom of the left bar (in the side panel, the menu at the top right), pick the provider and paste the key.
+3. Ask from Search, or from a notebook's **AI Assistant** subject, where the answer is added to your notes and the notebook's Math, Physics and Lengua pages are sent as context.
+
+To use another service, open **Add another provider** in an AI Assistant subject and enter a name, the base URL (HTTPS, often ending in `/v1`), one or more model names and then its key. The first model name is used. This is also the way to use a newer model if a built-in one is retired.
+
+Keys are encrypted before they are stored, with a key kept in the same browser profile. They are not protected from someone who can use that profile. Requests go from your browser straight to the provider.
+
+## Browser agent
+
+In an AI Assistant subject, open **Browser agent**, describe a goal and run it. It clicks, types and scrolls on the page in your current tab, for at most eight steps. It needs a Gemini key.
+
+- **Watch mode** (default) outlines the target and asks before each action.
+- **Auto mode** asks only before actions whose labels look destructive, such as delete or buy. That check is a word match and can miss things, so do not use auto mode where a wrong click matters.
+
+It fills a field in one step and clicks once. It does not disguise itself as a person, so some sites may refuse it.
+
+On every page, whether or not the agent is running, Escolio looks for CAPTCHA boxes (reCAPTCHA, hCaptcha, Turnstile and generic ones). When one appears it outlines it, brings the tab to the front and shows a notification. Solving it is up to you.
+
+## Google Docs sync
+
+This needs a build with your own [OAuth client](#google-oauth).
+
+**Connecting.** Choose **Connect Google Docs** at the bottom of the left bar (in the side panel, open the list of notebooks) and accept Google's request. Until then the status reads "Saved on this device". If a sync later fails, the button reads **Reconnect Google Docs**.
+
+**What it does.** After you edit a notebook, Escolio writes it to a Google Doc with the same name, inside a Drive folder called "Bachillerato Notes" followed by the year. Each subject with notes gets its own section, including subjects you added and archived ones, with equations as plain text.
+
+**The Doc is a mirror, not a second place to write.** Every sync replaces the whole body of the Doc with your notebook. Anything you typed or formatted in the Doc is lost, and if you delete all your notes the Doc is emptied too. Keep separate work in a separate document.
+
+If a sync fails or you are offline, changes stay on your device and are retried. Deleting a notebook does not delete its Doc.
+
+**Commands.** In an AI Assistant subject, **Ask and write to Docs** follows wording such as "add this to the Thermodynamics section" or "put this in a new doc called 'Waves'", and can highlight what it judges important. Without a document name it writes to one called "Current Notebook". "Overwrite" or "from scratch" replaces the Doc's contents. Asking for "human speed" or "typewriter" inserts the text sentence by sentence with short pauses, and asking for "dyslexia typos" adds the practice mistakes described below.
+
+## Backup
+
+Choose **Backup** (in the side panel, the menu at the top right) and **Export backup**. The file holds your notebooks and encrypted key records, so keep it private.
+
+**Import backup** replaces everything you have now and drops changes still waiting to sync; edit a notebook afterwards to sync it again. In another browser profile, enter your API keys again.
+
+## Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Shift+H | Help |
+| Alt+N | New notebook |
+| Ctrl+Shift+E | Export backup |
+| Ctrl+Shift+I | Import backup |
+| Ctrl+, | Notebook settings |
+| Alt+S | Read the screen |
+
+Editor keys are listed under [writing maths](#writing-maths).
+
+## Other tools
+
+**Practice tools**, in the page menu, rewrites the notebook's Google Doc with deliberate spelling mistakes chosen by a built-in pattern list, skipping formulas, links, numbers and accented words. A clean copy is stored on your device first, and **Restore clean notes** writes it back. The next sync also overwrites the mistakes.
+
+## Developer setup
+
+### Requirements
+
+Node.js 22.13 or newer to build, 22.22.2 or newer to run the tests, npm and Chrome 120 or newer.
 
 ```bash
 npm install
+npm run dev     # panel UI in a normal browser tab; extension APIs are unavailable
+npm run build   # extension in dist/
 ```
 
-## Configure Google OAuth
+Load `dist/` from `chrome://extensions` with **Developer mode** on. On Windows keep the path short (under 260 characters including file names).
 
-The Chrome extension OAuth client ID is configured in both `manifest.json` and `public/manifest.json`. In Google Cloud Console, confirm the OAuth client is of type **Chrome Extension** and its Item ID matches the extension ID shown at `chrome://extensions`. Configure the OAuth consent screen, authorized test users (while in testing), and publish/verify consent as required by Google before public release.
+### Build
 
-Scopes already configured:
+`npm run build` does three things:
 
-- `https://www.googleapis.com/auth/documents`
-- `https://www.googleapis.com/auth/drive.file`
-- `https://www.googleapis.com/auth/drive.readonly` (requested when you explicitly start a Drive search)
+1. `prebuild` runs `copy:ocr` (`scripts/copy-ocr-assets.mjs`), which copies the Tesseract worker, engine and language data from `node_modules` into `public/ocr/`. That folder is not committed. Extensions may not load code from other sites, so these have to ship with the build.
+2. The first Vite pass builds the panel and the service worker as ES modules.
+3. The second pass (`vite.content.config.ts`) bundles the content script into a single classic script. Chrome runs content scripts as classic scripts, where `import` is a syntax error.
 
-## Run Development UI
+Run `npm run typecheck`, `npm run lint` and `npm test` before loading a change. `npm run validate:production` checks a build against the release list in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 
-```bash
-npm run dev
-```
+### Google OAuth
 
-## Build Extension
+Drive and Docs features use `chrome.identity`, and an OAuth client is tied to one extension ID.
 
-```bash
-npm run build
-```
+1. Load the built extension and copy its ID from `chrome://extensions`.
+2. In Google Cloud Console, enable the Google Drive API and Google Docs API.
+3. Configure the OAuth consent screen, and add yourself as a test user while it is in testing.
+4. Create an OAuth client of type **Chrome Extension** with that ID.
+5. Put the client ID in `oauth2.client_id` in `public/manifest.json`, rebuild and reload.
 
-Build artifacts appear in `dist/` including:
+Scopes: `documents`, `drive.file` and `drive.readonly`. The last is a restricted scope, which Google reviews before public release. The ID of an unpacked extension depends on its folder, so moving the folder changes it.
 
-- `index.html`
-- `background.js`
-- `contentScript.js`
+### Storage identifiers
 
-## Load in Chrome
+Some identifiers keep their names from before the extension was renamed. Changing them would orphan existing data.
 
-1. Open `chrome://extensions`
-2. Enable Developer mode
-3. Click Load unpacked
-4. Select the `dist/` folder
-
-## Workspace Navigation
-
-- Use the top navigation for **Editor**, **Search**, **Analytics**, and **Help**.
-- Expand notebook folders in the left sidebar to open a subject directly; use the circular arrow to collapse or reopen the sidebar.
-- The top-right provider selector and API key field are available from any workspace view. Custom AI providers can be configured from the AI Assistant editor.
-- Math and Physics now have separate 2º Bachillerato topic groups, templates, and symbol controls instead of the same generic toolbar. Mathematics covers algebra/matrices, calculus, functions, trigonometry, analytic geometry, and probability. Physics covers mechanics, fields, electromagnetism/circuits, waves/optics, and modern physics, with SI units and physical constants. Curriculum contents vary by autonomous community and school, so use these as editable starting points and check against your class syllabus.
-- Use arrow keys or Tab to move between equation fields; Enter advances and Shift+Enter adds a note line. **Copy** copies one equation; **Copy all** copies the subject notes and equations as readable text. **Preview** shows clean typeset equations. Undo/redo are available with buttons or Ctrl+Z, Ctrl+Shift+Z, and Ctrl+Y.
-- Notebooks can be renamed in settings, reordered, or deleted with their notes. Subjects can be renamed, archived with notes retained, restored, or permanently deleted from the archived-subject list.
-- A linked Google Doc is treated as a mirror of the notebook: autosync replaces its contents with the latest notebook snapshot, including clearing it when all notes are deleted. Keep unrelated/manual content in a separate document.
-- If Docs sync fails, pending changes remain saved locally and the sync indicator reports the failure; retry after resolving the displayed issue or restoring extension runtime/connectivity.
-- Search matches saved notebook subject text and can send questions to the selected provider using supported uploaded files, matching Google Drive files, explicitly read webpage text, or visible-screen OCR as context.
-- **Search web** runs Google Programmable Search through the extension service worker and shows results in the workspace; searching does not open a tab. Click a result only if you want to visit its page. Set up the Google Search API key and Search Engine ID in the Search workspace. Choose **Read current webpage** to explicitly provide active-page text to AI. Restricted Chrome pages cannot be read.
-- Google Drive search requests read-only Drive access at first use and may require updated Google OAuth consent. It searches Drive full text and reads supported matching files. Drive search requires a configured `oauth2.client_id`.
-- Analytics summarizes notebook, note, word, and pending-sync counts.
-- The workspace is sized to the extension viewport; scroll within the main canvas or notebook tree when content exceeds the available space.
-
-## Permissions and Host Access
-
-Manifest includes:
-
-- Permissions: `storage`, `activeTab`, `sidePanel`, `identity`, `tabs`, `alarms`, `notifications`
-- Host permissions: `"<all_urls>"` + Google API domains
-
-The all-sites access is currently used by the content script to detect visible CAPTCHA widgets and notify you, and by explicitly started page-reading/automation features. This broad access is intentional for automatic alerts on any site; the extension does not try to prevent CAPTCHA checks or solve them. A Chrome Web Store submission should explain this behavior and request only the access needed by the shipped features.
-
-## Privacy and Data Handling
-
-- Notebook content is stored locally in the extension's IndexedDB. API credentials are encrypted locally, but the encryption key is also stored on the device; this is not protection against someone who can access the browser profile.
-- Data exports contain notebook content and encrypted API-key records, so keep backup files private. The local encryption key is not exported; after importing into a different browser profile, enter API keys again.
-- Importing a backup replaces local data and discards pending Google Docs sync work from before the import. Make a fresh edit afterward to sync the restored notebook contents.
-- When you explicitly ask an AI provider a question, the prompt and selected context (which may include notes, file text, Drive results, or page/screen text you chose to read) are sent to the selected third-party AI provider. Review that provider's terms and privacy policy.
-- Google receives a query when you use Google web search. Google Drive/Docs access uses the OAuth scopes listed above and sends requests when you use sync or Drive features.
-- The content script checks pages for CAPTCHA widget elements so it can show an alert. The CAPTCHA alert contains the detected provider/type and a manual-action message; it does not send page text to an AI provider.
-- File reading/OCR happens when you choose those features. Page reading, screen capture, AI requests, Drive access, and web searches are user-initiated.
-- File ingestion limits individual uploads to 50 MB, archive entries to 25 MB each, archives to 500 entries/100 MB expanded size, and batches to 50 files/100 MB total to prevent accidental resource exhaustion.
-- Review the project privacy notice in [PRIVACY.md](../PRIVACY.md), replace its publisher contact placeholder, and host the final policy at a stable public URL before submitting to the Chrome Web Store.
-
-## Hotkeys
-
-- `Alt+S`: Screen Capture and OCR into current notebook
-- Additional hotkeys are listed in the in-app Help/Instructions tab
-
-## AI Provider Key Management
-
-Use the AI panel to:
-
-- Select provider (Gemini, Groq, OpenRouter defaults)
-- Save one or more API keys
-- Delete latest key for selected provider
-- Add custom AI providers that expose an OpenAI-compatible chat completions API by entering a display name, HTTPS base URL, model IDs, and API key
-- Send a prompt directly to the selected provider or keep using the existing automatic router
-
-Keys are encrypted at rest via Web Crypto AES-GCM before saving in IndexedDB.
-Custom provider requests are sent from the browser directly to that provider. Non-OpenAI-compatible APIs (for example, payment or SMS APIs) are not supported by the AI chat feature.
-
-## Tab-Free Google Web Search
-
-The Search workspace can query Google Programmable Search without opening a Google results tab:
-
-1. Create a Programmable Search Engine and copy its Search Engine ID (`cx`).
-2. In Google Cloud Console, enable the Custom Search JSON API for a project and create an API key. Google account/project eligibility, quotas, and API availability may apply.
-3. Open **Search** in the extension, expand **Set up tab-free Google web search**, enter the API key and Search Engine ID, and save.
-4. Type a query and select **Search web**. Results appear in the extension and are available as context for AI answers; only clicking a result link navigates to that page.
-
-The extension service worker sends the request directly to Google's API; this is not a hosted backend. Google receives each query, and API quota/usage is subject to Google's terms. The API key is encrypted in extension-local storage, but because the encryption key is also stored locally, this is not protection against someone with access to the browser profile or extension storage. Restrict the key in Google Cloud Console where possible.
-
-## Natural Command Examples
-
-Use prompts like:
-
-- Put this in a new doc called 'Thermodynamics Summary'.
-- Edit the existing 'Physics' doc and add this to the bottom.
-- Add this to the Thermodynamics section and highlight what is important.
-- Type this into the 'History' doc but add my dyslexia typos at human speed.
-
-These are parsed into structured actions:
-
-- `CREATE_NEW_DOC` / `APPEND_TO_EXISTING` / `OVERWRITE_EXISTING`
-- target document name
-- style mode (`HUMAN_SPEED` or `INSTANT`)
-- optional section heading insertion
-- optional real-time highlighting
-
-## Web Agent Modes
-
-Available in AI Chat panel:
-
-- Watch Mode (default): highlights target element and asks for permission before each action.
-- Auto Mode: executes safe actions automatically, still asks for destructive actions (`delete`, `remove`, `cancel`, `purchase`).
-
-Agent includes:
-
-- Curved mouse movement with micro-jitter
-- Gaussian typing delays
-- Intentional typo/backspace behavior
-- Smooth variable scrolling
-- CAPTCHA handling that is explicitly human-in-the-loop: it watches for reCAPTCHA, hCaptcha, Cloudflare Turnstile, and generic CAPTCHA widgets. When an interactive challenge appears, it highlights the widget, focuses its tab, and shows a desktop notification asking you to solve it manually. The agent waits for the challenge to disappear before continuing. It does not attempt to prevent CAPTCHA checks, disguise automation, or solve/bypass a CAPTCHA.
-
-## Development
-
-```bash
-npm run dev            # Vite dev server for the UI
-npm run typecheck      # tsc --noEmit
-npm run lint           # ESLint over src
-npm test               # Vitest suite (unit + integration, fake-indexeddb backed)
-npm run test:coverage  # Vitest with V8 coverage
-npm run format         # Prettier write over src
-npm run build          # Production bundle into dist/
-```
-
-Tests live in `src/__tests__/` and run with `fake-indexeddb` and `jsdom`, so the Dexie schema, migrations, sync queue, key pool encryption, and AI routing adapters are all covered without a browser.
-
-## Data Safety
-
-- Export All Data / Import Data are available from top controls.
-- Dyslexia injection stores clean snapshots in `docBackups` before writing typos.
-
-## Known Notes
-
-- Some automation targets depend on site DOM/CSP behavior.
-- Heavy file parsers (PDF.js, Tesseract, and unrar) are lazy-loaded chunks and only load when a matching file is ingested. DOCX text extraction uses the built-in ZIP/XML parser.
-
-## Verification
-
-Run:
-
-```bash
-npm run typecheck
-npm run lint
-npm test
-npm run build
-```
-
-All four should pass before loading unpacked.
+| Identifier | Where | Holds |
+| --- | --- | --- |
+| `studyExtensionDB` | IndexedDB | Notebooks, notes, providers, keys, sync queue |
+| `aiKeyPoolMasterKeyV1` | `chrome.storage.local` | Encryption key |
+| `googleDriveFolderId`, `notebookDocMap` | `chrome.storage.local` | Drive folder and Doc for each notebook |
+| `backgroundPendingSyncQueue` | `chrome.storage.local` | Syncs to retry |
+| `bachillerato-sync-flush` | `chrome.alarms` | Retry timer, every minute |
+| `escolio:save-journal` | `localStorage` | Text not yet written when the panel closed |
+| `2bach-study-extension` | Backup files | Source marker checked on import |
+| `Bachillerato Notes <year>` | Google Drive | Folder for synced Docs |

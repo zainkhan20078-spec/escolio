@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bot, Check, ChevronDown, Copy, FileText, KeyRound, LoaderCircle, Plus } from "lucide-react";
+import { confirmDialog } from "./ui/dialogs";
+import { AnswerText } from "./AnswerText";
 import { generateWithProvider, routeAIRequest } from "../ai/aiRouter";
 import { executeBlueprintWrite, readDocumentStructure } from "../google/deepDocsExecutor";
 import { runWebAgent, type AgentAction, type AgentMode } from "../agent/webAgent";
@@ -22,9 +25,21 @@ interface AIChatProps {
   registry?: ProviderRegistry;
 }
 
+const ICON = { size: 18, strokeWidth: 1.75, "aria-hidden": true } as const;
+
+/** What the agent is about to do, in words, for the approval dialog. */
+function describeAction({ type, targetHint, value }: AgentAction): string {
+  // The planner can leave its own quotation marks around a target.
+  const target = targetHint ? `“${targetHint.replace(/^["']+|["']+$/g, "")}”` : "the page";
+  if (type === "click") return `Click ${target}.`;
+  if (type === "type") return `Type “${value ?? ""}” into ${target}.`;
+  if (type === "scroll") return "Scroll the page.";
+  if (type === "wait") return "Wait a moment for the page.";
+  return "Wait for you to complete a CAPTCHA.";
+}
+
 export function AIChat({
   notebookContext,
-  currentValue,
   selectedProviderId,
   onProviderChange,
   onAppendToNotebook,
@@ -34,7 +49,13 @@ export function AIChat({
   const [activeProviderId, setActiveProviderId] = useState<number | null>(null);
   const [keyInput, setKeyInput] = useState("");
   const [prompt, setPrompt] = useState("");
-  const [status, setStatus] = useState("AI router ready.");
+  const [status, setStatus] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [keyStatus, setKeyStatus] = useState("");
+  const [agentStatus, setAgentStatus] = useState("");
+  const [copied, setCopied] = useState(false);
+  const keyDetailsRef = useRef<HTMLDetailsElement>(null);
+  const keyInputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [responseText, setResponseText] = useState("");
   const [routeMeta, setRouteMeta] = useState<{ route: string; tokens: number } | null>(null);
@@ -53,6 +74,15 @@ export function AIChat({
     () => providers.find((provider) => provider.id === currentProviderId) ?? null,
     [providers, currentProviderId],
   );
+
+  const report = (message: string) => {
+    setFailed(false);
+    setStatus(message);
+  };
+  const fail = (message: string) => {
+    setFailed(true);
+    setStatus(message);
+  };
 
   const refreshProviders = async () => {
     const loaded = await listProviders();
@@ -88,7 +118,7 @@ export function AIChat({
 
       const typed = message as { type: string; payload?: { message?: string } };
       if (typed.type === "CAPTCHA_MANUAL_REQUIRED") {
-        setStatus(typed.payload?.message ?? "CAPTCHA needs manual solve. Please complete it in the page.");
+        fail(typed.payload?.message ?? "There is a CAPTCHA on the page. Complete it there yourself.");
       }
     };
 
@@ -100,13 +130,13 @@ export function AIChat({
 
   const handleSaveKey = async () => {
     if (!currentProviderId || !keyInput.trim()) {
-      setStatus("Select provider and paste a key.");
+      setKeyStatus("Choose a provider and paste a key.");
       return;
     }
 
     await saveApiKey({ providerId: currentProviderId, key: keyInput.trim() });
     setKeyInput("");
-    setStatus("API key encrypted and saved locally.");
+    setKeyStatus("Key saved. It is encrypted on this device.");
     await refreshProviders();
     window.dispatchEvent(new Event("ai-providers-updated"));
   };
@@ -119,12 +149,12 @@ export function AIChat({
     const keys = await listKeysForProvider(currentProviderId);
     const newest = [...keys].sort((a, b) => (b.id ?? 0) - (a.id ?? 0))[0];
     if (!newest?.id) {
-      setStatus("No key to delete for this provider.");
+      setKeyStatus("This provider has no key to remove.");
       return;
     }
 
     await deleteApiKey(newest.id);
-    setStatus("Latest key removed for selected provider.");
+    setKeyStatus("Removed the newest key.");
     await refreshProviders();
     window.dispatchEvent(new Event("ai-providers-updated"));
   };
@@ -142,9 +172,10 @@ export function AIChat({
       await refreshProviders();
       onProviderChange(providerId);
       window.dispatchEvent(new Event("ai-providers-updated"));
-      setStatus("Custom provider added. Paste its API key above to use it.");
+      setKeyStatus("");
+      report("Provider added. Add its API key to use it.");
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : "Unable to add custom provider.");
+      fail(error instanceof Error ? error.message : "Unable to add custom provider.");
     } finally {
       setIsAddingProvider(false);
     }
@@ -152,25 +183,26 @@ export function AIChat({
 
   const handleSendToSelectedProvider = async () => {
     if (!prompt.trim()) {
-      setStatus("Write a request before sending.");
+      fail("Write a question first.");
       return;
     }
     if (!selectedProvider) {
-      setStatus("Select or add an AI provider first.");
+      fail("Choose or add an AI provider first.");
       return;
     }
 
     try {
       setBusy(true);
-      setStatus(`Sending directly to ${selectedProvider.name}...`);
+      report(`Asking ${selectedProvider.name}...`);
       const result = await generateWithProvider(selectedProvider, prompt, notebookContext);
       setResponseText(result.text);
       setRouteMeta({ route: result.routeTaken, tokens: result.tokensUsed });
       onAppendToNotebook(result.text);
-      setStatus(`Response received from ${selectedProvider.name} and added to this notebook.`);
+      setCopied(false);
+      report(`${selectedProvider.name} answered. The answer was added to your notes.`);
       setPrompt("");
     } catch (error) {
-      setStatus(`Request failed: ${error instanceof Error ? error.message : "Unknown provider error"}`);
+      fail(`Request failed: ${error instanceof Error ? error.message : "Unknown provider error"}`);
     } finally {
       setBusy(false);
     }
@@ -178,14 +210,14 @@ export function AIChat({
 
   const handleSend = async () => {
     if (!prompt.trim()) {
-      setStatus("Write a request before sending.");
+      fail("Write a question first.");
       return;
     }
 
     try {
       setBusy(true);
       const parsed = parseNaturalCommand(prompt);
-      setStatus("Routing through orchestrator...");
+      report("Asking, then writing to Google Docs...");
 
       const result = await routeAIRequest(
         {
@@ -204,7 +236,8 @@ export function AIChat({
         text: result.text,
       });
 
-      setStatus(
+      setCopied(false);
+      report(
         `Answer generated. Docs action ${parsed.blueprint.action} applied to ${parsed.blueprint.targetName}${
           execution.appliedHeading ? ` under section ${execution.appliedHeading}` : ""
         }.`,
@@ -212,7 +245,7 @@ export function AIChat({
       setPrompt("");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown routing error";
-      setStatus(`AI routing failed: ${message}`);
+      fail(`AI routing failed: ${message}`);
     } finally {
       setBusy(false);
     }
@@ -223,16 +256,16 @@ export function AIChat({
       const parsed = parseNaturalCommand(prompt || "append to current notebook doc");
       const structure = await readDocumentStructure(parsed.blueprint.targetName);
       setHeadingsPreview(structure.headings.map((heading) => `${heading.level}: ${heading.text}`));
-      setStatus(`Loaded ${structure.headings.length} headings from ${parsed.blueprint.targetName}.`);
+      report(`Loaded ${structure.headings.length} headings from ${parsed.blueprint.targetName}.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : "Structure read failed";
-      setStatus(`Structure read failed: ${message}`);
+      fail(`Could not read the headings: ${message}`);
     }
   };
 
   const handleRunAgent = async () => {
     if (!agentGoal.trim()) {
-      setStatus("Write an automation goal first.");
+      setAgentStatus("Write a goal first.");
       return;
     }
 
@@ -241,246 +274,280 @@ export function AIChat({
       await runWebAgent({
         goal: agentGoal,
         mode: agentMode,
-        onStatus: (message) => setStatus(`Web Agent: ${message}`),
-        requestPermission: async (action: AgentAction) => {
-          const label = `${action.type}${action.targetHint ? ` -> ${action.targetHint}` : ""}`;
-          return window.confirm(`Approve action: ${label}?`);
-        },
+        onStatus: setAgentStatus,
+        requestPermission: (action: AgentAction) =>
+          confirmDialog({
+            title: "Allow this action on the page?",
+            body: describeAction(action),
+            confirmLabel: "Allow",
+            tone: action.destructive ? "danger" : "default",
+          }),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Agent failed";
-      setStatus(`Web Agent failed: ${message}`);
+      setAgentStatus(`The agent stopped: ${message}`);
     } finally {
       setAgentBusy(false);
     }
   };
 
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(responseText);
+      setCopied(true);
+    } catch {
+      fail("Could not copy. Select the answer text and copy it by hand.");
+    }
+  };
+
+  const openKeySettings = () => {
+    if (keyDetailsRef.current) keyDetailsRef.current.open = true;
+    keyInputRef.current?.focus();
+  };
+
+  const needsKey = selectedProvider?.id !== undefined && providerKeyCount[selectedProvider.id] === 0;
+  const savedKeys = selectedProvider?.id ? (providerKeyCount[selectedProvider.id] ?? 0) : 0;
+
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5">
-      <div>
-        <p className="text-xs font-medium uppercase tracking-wide text-indigo-300">AI study assistant</p>
-        <h3 className="mt-1 text-lg font-semibold text-white">Ask a question</h3>
-        <p className="mt-1 text-sm text-slate-400">Choose an AI provider, add its API key, then send a request.</p>
-      </div>
-
-      <details className="group rounded-xl border border-slate-800 bg-slate-950/50">
-        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-slate-200 hover:text-slate-100 [&::-webkit-details-marker]:hidden">
-          Advanced key management
-          <span className="ml-2 text-xs font-normal text-slate-500">
-            View provider selection, key count, and remove-key action
-          </span>
-        </summary>
-        <div className="grid gap-3 border-t border-slate-800 p-3 sm:grid-cols-2">
-          <div className="space-y-2">
-            <label htmlFor="provider-select" className="block text-sm text-slate-200">
-              Provider
-            </label>
-            <select
-              id="provider-select"
-              value={currentProviderId ?? ""}
-              onChange={(event) => {
-                const nextId = Number(event.target.value);
-                setActiveProviderId(nextId);
-                onProviderChange(nextId);
-              }}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-400"
-            >
-              {providers.map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-slate-400">
-              Saved keys: {selectedProvider?.id ? (providerKeyCount[selectedProvider.id] ?? 0) : 0}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <label htmlFor="provider-key" className="block text-sm text-slate-200">
-              Add another API key
-            </label>
-            <input
-              id="provider-key"
-              type="password"
-              value={keyInput}
-              onChange={(event) => setKeyInput(event.target.value)}
-              placeholder="Paste your provider API key"
-              autoComplete="off"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-400"
-            />
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => void handleSaveKey()}
-                className="rounded-lg bg-indigo-500 px-3 py-2 text-sm font-medium text-white hover:bg-indigo-400"
-              >
-                Save API key
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDeleteNewestKey()}
-                className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:border-slate-500"
-              >
-                Remove latest key
-              </button>
-            </div>
-            <p className="text-xs leading-relaxed text-slate-500">
-              Keys are encrypted and stored in this browser. Requests go directly to the selected AI provider.
-            </p>
-          </div>
-        </div>
-      </details>
-
-      <details className="group rounded-xl border border-slate-800 bg-slate-950/40">
-        <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-slate-200 hover:text-white [&::-webkit-details-marker]:hidden">
-          Add another AI provider
-          <span className="ml-2 text-xs font-normal text-slate-500">OpenAI-compatible API</span>
-        </summary>
-        <div className="grid gap-3 border-t border-slate-800 p-4 sm:grid-cols-2">
-          <p className="text-sm leading-relaxed text-slate-400 sm:col-span-2">
-            For AI text-generation services that support the OpenAI chat-completions format. Enter the API base URL (for
-            example, ending in <code className="text-slate-300">/v1</code>) and model IDs from that provider. This does
-            not support unrelated APIs such as payments or SMS.
-          </p>
-          <label className="space-y-1 text-sm text-slate-300">
-            <span>Provider name</span>
-            <input
-              value={customProviderName}
-              onChange={(event) => setCustomProviderName(event.target.value)}
-              placeholder="My AI provider"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-400"
-            />
-          </label>
-          <label className="space-y-1 text-sm text-slate-300">
-            <span>API base URL</span>
-            <input
-              type="url"
-              value={customProviderBaseUrl}
-              onChange={(event) => setCustomProviderBaseUrl(event.target.value)}
-              placeholder="https://api.example.com/v1"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-400"
-            />
-          </label>
-          <label className="space-y-1 text-sm text-slate-300 sm:col-span-2">
-            <span>Model IDs (comma-separated)</span>
-            <input
-              value={customProviderModels}
-              onChange={(event) => setCustomProviderModels(event.target.value)}
-              placeholder="model-name, another-model"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-400"
-            />
-          </label>
-          <button
-            type="button"
-            disabled={isAddingProvider}
-            onClick={() => {
-              setIsAddingProvider(true);
-              void handleAddProvider();
-            }}
-            className="w-fit rounded-lg border border-indigo-400/40 bg-indigo-500/10 px-4 py-2 text-sm font-medium text-indigo-200 transition hover:bg-indigo-500/20 disabled:opacity-50 sm:col-span-2"
-          >
-            Add provider
-          </button>
-        </div>
-      </details>
-
-      <div className="space-y-2">
-        <label htmlFor="ai-request" className="block text-sm text-slate-200">
-          Request
-        </label>
+    <section className="ai-chat">
+      <div className="composer sheet">
         <textarea
-          id="ai-request"
+          className="composer-input"
+          aria-label="Your question"
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
-          placeholder="Natural command examples: Put this in a new doc called 'Thermodynamics Summary'. Add this to the Thermodynamics section and highlight what is important."
-          className="h-28 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-400"
+          placeholder="Ask about these notes"
+          rows={3}
         />
-        <div className="flex flex-wrap gap-2">
+        <div className="composer-bar">
+          <p className="composer-hint">Answers are added to your notes.</p>
           <button
             type="button"
+            className="btn btn--primary composer-ask"
             disabled={busy}
             onClick={() => void handleSendToSelectedProvider()}
-            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-slate-950 hover:bg-emerald-400 disabled:opacity-60"
           >
-            {busy ? "Sending..." : `Send to ${selectedProvider?.name ?? "provider"}`}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleSend()}
-            className="rounded-lg border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 disabled:opacity-60"
-          >
-            {busy ? "Routing..." : "Use automatic router"}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleReadStructure()}
-            className="rounded-md border border-slate-500 px-4 py-2 text-sm text-slate-100 hover:border-slate-300 disabled:opacity-60"
-          >
-            Read Target Headings
+            <span>{busy ? "Asking..." : `Ask ${selectedProvider?.name ?? "AI"}`}</span>
           </button>
         </div>
       </div>
 
-      <div className="space-y-3 rounded-md border border-slate-700 bg-slate-950 p-3">
-        <p className="text-sm font-medium text-slate-100">Agent Mode Controls</p>
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="text-sm text-slate-200" htmlFor="agent-mode">
-            Mode
-          </label>
-          <select
-            id="agent-mode"
-            value={agentMode}
-            onChange={(event) => setAgentMode(event.target.value as AgentMode)}
-            className="rounded-md border border-slate-600 bg-slate-900 px-3 py-1.5 text-sm text-slate-100"
-          >
-            <option value="watch">Watch Mode (default)</option>
-            <option value="auto">Auto Mode</option>
-          </select>
-        </div>
-        <textarea
-          value={agentGoal}
-          onChange={(event) => setAgentGoal(event.target.value)}
-          placeholder="Example: Open the first result for thermodynamics notes and fill the search box with entropy equation."
-          className="h-20 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 outline-none focus:border-indigo-400"
-        />
-        <button
-          type="button"
-          disabled={agentBusy}
-          onClick={() => void handleRunAgent()}
-          className="rounded-md bg-violet-500 px-4 py-2 text-sm font-medium text-white hover:bg-violet-400 disabled:opacity-60"
-        >
-          {agentBusy ? "Running Agent..." : "Run Web Agent"}
-        </button>
-        <p className="text-xs text-slate-400">
-          In Watch Mode every action asks permission. In Auto Mode destructive actions still require confirmation.
+      {needsKey && (
+        <p className="key-prompt">
+          Add a key to start asking {selectedProvider?.name}.
+          <button type="button" className="btn" onClick={openKeySettings}>
+            Add key
+          </button>
         </p>
-      </div>
+      )}
 
-      {headingsPreview.length > 0 && (
-        <div className="rounded-md border border-slate-700 bg-slate-950 p-3">
-          <p className="mb-2 text-sm font-medium text-slate-100">Document Structure</p>
-          <p className="whitespace-pre-wrap text-xs text-slate-300">{headingsPreview.join("\n")}</p>
-        </div>
+      <div role="status">
+        {status && !failed && (
+          <p className="view-status">
+            {busy && <LoaderCircle {...ICON} className="spin" />}
+            {status}
+          </p>
+        )}
+      </div>
+      {status && failed && (
+        <p className="notice view-status" role="alert">
+          {status}
+        </p>
       )}
 
       {responseText && (
-        <div className="space-y-2 rounded-md border border-slate-700 bg-slate-950 p-3">
-          <p className="text-sm font-medium text-slate-100">Latest Response</p>
-          <p className="whitespace-pre-wrap text-sm text-slate-300">{responseText}</p>
-        </div>
+        <article className="answer sheet">
+          <header>
+            <h2>Answer</h2>
+            <button type="button" className="btn btn--quiet" onClick={() => void handleCopy()}>
+              {copied ? <Check {...ICON} /> : <Copy {...ICON} />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </header>
+          <AnswerText text={responseText} />
+          {routeMeta && (
+            <p className="field-hint">
+              Answered by {routeMeta.route.replace(/^direct:/, "").replace(":", ", ")}, about {routeMeta.tokens} tokens.
+            </p>
+          )}
+        </article>
       )}
 
-      {routeMeta && (
-        <p className="text-xs text-slate-400">
-          Route: {routeMeta.route} | Approx tokens: {routeMeta.tokens}
-        </p>
-      )}
+      <div className="view-footer">
+        <details className="disclosure" ref={keyDetailsRef}>
+          <summary>
+            <KeyRound {...ICON} />
+            Provider and API key
+            <ChevronDown {...ICON} />
+          </summary>
+          <div className="form-stack">
+            <label className="field">
+              <span>Provider</span>
+              <select
+                className="input"
+                value={currentProviderId ?? ""}
+                onChange={(event) => {
+                  const nextId = Number(event.target.value);
+                  setActiveProviderId(nextId);
+                  setKeyStatus("");
+                  onProviderChange(nextId);
+                }}
+              >
+                {providers.map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.name}
+                  </option>
+                ))}
+              </select>
+              <span className="field-hint">Saved keys: {savedKeys}</span>
+            </label>
+            <label className="field">
+              <span>API key</span>
+              <input
+                ref={keyInputRef}
+                className="input"
+                type="password"
+                value={keyInput}
+                onChange={(event) => setKeyInput(event.target.value)}
+                placeholder="Paste your key"
+                autoComplete="off"
+              />
+            </label>
+            <div className="button-row">
+              <button type="button" className="btn" onClick={() => void handleSaveKey()}>
+                Save key
+              </button>
+              <button type="button" className="btn btn--danger" onClick={() => void handleDeleteNewestKey()}>
+                Remove newest key
+              </button>
+            </div>
+            <p className="field-hint" role="status">
+              {keyStatus}
+            </p>
+            <p className="field-hint">
+              Keys are encrypted and stored in this browser. Questions go straight to the provider you choose.
+            </p>
+          </div>
+        </details>
 
-      <p className="text-sm text-slate-300">{status}</p>
-      <p className="text-xs text-slate-500">Notebook AI field length: {currentValue.length} chars</p>
+        <details className="disclosure">
+          <summary>
+            <Plus {...ICON} />
+            Add another provider
+            <ChevronDown {...ICON} />
+          </summary>
+          <div className="form-stack">
+            <p>
+              Works with AI text services that use the OpenAI chat format. Copy the base address (it often ends in /v1)
+              and the model names from the provider.
+            </p>
+            <label className="field">
+              <span>Provider name</span>
+              <input
+                className="input"
+                value={customProviderName}
+                onChange={(event) => setCustomProviderName(event.target.value)}
+                placeholder="My AI provider"
+              />
+            </label>
+            <label className="field">
+              <span>API base URL</span>
+              <input
+                className="input"
+                type="url"
+                value={customProviderBaseUrl}
+                onChange={(event) => setCustomProviderBaseUrl(event.target.value)}
+                placeholder="https://api.example.com/v1"
+              />
+            </label>
+            <label className="field">
+              <span>Model names, separated by commas</span>
+              <input
+                className="input"
+                value={customProviderModels}
+                onChange={(event) => setCustomProviderModels(event.target.value)}
+                placeholder="model-name, another-model"
+              />
+            </label>
+            <button
+              type="button"
+              className="btn"
+              disabled={isAddingProvider}
+              onClick={() => {
+                setIsAddingProvider(true);
+                void handleAddProvider();
+              }}
+            >
+              Add provider
+            </button>
+          </div>
+        </details>
+
+        <details className="disclosure">
+          <summary>
+            <FileText {...ICON} />
+            Google Docs commands
+            <ChevronDown {...ICON} />
+          </summary>
+          <div className="form-stack">
+            <p>
+              Use the question box to say where the answer should go, for example: add this to the Thermodynamics
+              section. This needs a Gemini key.
+            </p>
+            <div className="button-row">
+              <button type="button" className="btn" disabled={busy} onClick={() => void handleSend()}>
+                Ask and write to Docs
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void handleReadStructure()}>
+                Show headings
+              </button>
+            </div>
+            {headingsPreview.length > 0 && <p className="headings-preview">{headingsPreview.join("\n")}</p>}
+          </div>
+        </details>
+
+        <details className="disclosure">
+          <summary>
+            <Bot {...ICON} />
+            Browser agent
+            <ChevronDown {...ICON} />
+          </summary>
+          <div className="form-stack">
+            <p>
+              The agent clicks and types on the page in your current tab.{" "}
+              {agentMode === "watch"
+                ? "In watch mode it asks you before each action."
+                : "In auto mode it only asks before actions that look destructive, such as deleting or buying."}
+            </p>
+            <label className="field">
+              <span>Mode</span>
+              <select
+                className="input"
+                value={agentMode}
+                onChange={(event) => setAgentMode(event.target.value as AgentMode)}
+              >
+                <option value="watch">Watch mode (default)</option>
+                <option value="auto">Auto mode</option>
+              </select>
+            </label>
+            <label className="field">
+              <span>Goal</span>
+              <textarea
+                className="input"
+                value={agentGoal}
+                onChange={(event) => setAgentGoal(event.target.value)}
+                placeholder="Open the first result for thermodynamics notes"
+              />
+            </label>
+            <button type="button" className="btn" disabled={agentBusy} onClick={() => void handleRunAgent()}>
+              {agentBusy ? "Running..." : "Run agent"}
+            </button>
+            <p className="field-hint" role="status">
+              {agentStatus}
+            </p>
+          </div>
+        </details>
+      </div>
     </section>
   );
 }

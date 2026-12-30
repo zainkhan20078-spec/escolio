@@ -16,3 +16,6 @@ Thumbs.db
 npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
+
+# Copied from node_modules by scripts/copy-ocr-assets.mjs
+public/ocr/

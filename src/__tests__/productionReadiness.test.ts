@@ -11,19 +11,14 @@ function readProjectFile(relativePath: string) {
 
 describe("Production readiness", () => {
   it("declares a release-ready manifest profile", () => {
-    const manifest = JSON.parse(readProjectFile("manifest.json"));
-    const publicManifest = JSON.parse(readProjectFile("public/manifest.json"));
+    const manifest = JSON.parse(readProjectFile("public/manifest.json"));
     const packageJson = JSON.parse(readProjectFile("package.json"));
     const packageLock = JSON.parse(readProjectFile("package-lock.json"));
 
     expect(manifest.manifest_version).toBe(3);
-    expect(publicManifest.manifest_version).toBe(3);
-    expect(publicManifest).toEqual(manifest);
     expect(manifest.minimum_chrome_version).toBeTruthy();
-    expect(publicManifest.minimum_chrome_version).toBeTruthy();
     expect(manifest.permissions).toContain("storage");
     expect(manifest.permissions).not.toContain("scripting");
-    expect(publicManifest.permissions).not.toContain("scripting");
     expect(manifest.oauth2?.client_id).toBeTruthy();
     expect(manifest.side_panel?.default_path).toBe("index.html");
     expect(manifest.icons).toHaveProperty("128", "icon-128.png");

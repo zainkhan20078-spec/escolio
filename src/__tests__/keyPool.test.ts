@@ -144,3 +144,24 @@ describe("default providers", () => {
     expect(second).toHaveLength(first.length);
   });
 });
+
+describe("default models", () => {
+  const modelsOf = async (name: string) => (await listProviders()).find((provider) => provider.name === name)?.models;
+
+  it("moves an install off defaults the provider has retired, keeping its key", async () => {
+    const gemini = await addProvider({
+      name: "Gemini",
+      models: ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"],
+      protocol: "gemini",
+    });
+    await saveApiKey({ providerId: gemini.id!, key: "kept" });
+
+    expect(await modelsOf("Gemini")).toEqual(["gemini-flash-latest", "gemini-3.5-flash-lite"]);
+    expect((await acquireKey(gemini.id!))?.plainKey).toBe("kept");
+  });
+
+  it("leaves a model list the user changed alone", async () => {
+    await addProvider({ name: "Groq", models: ["my-model"] });
+    expect(await modelsOf("Groq")).toEqual(["my-model"]);
+  });
+});

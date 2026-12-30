@@ -1,9 +1,5 @@
 import { translateNotebookPayloadToDocText } from "../google/astToDocs";
-import {
-  ensureMasterFolder,
-  ensureNotebookDocument,
-  replaceDocumentBody,
-} from "../google/googleDocsApi";
+import { ensureMasterFolder, ensureNotebookDocument, replaceDocumentBody } from "../google/googleDocsApi";
 import { createNotebookSnapshotWriter } from "./notebookSnapshot";
 
 export interface NotebookSyncPayload {
@@ -11,6 +7,8 @@ export interface NotebookSyncPayload {
   notebookName: string;
   linkedGoogleDocId?: string | null;
   content: unknown;
+  /** Active, then archived. Gives each section of the document its name and order. */
+  subjects?: Array<{ id: string; name: string }>;
 }
 
 interface NotebookDocMap {
@@ -47,7 +45,7 @@ async function getOrCreateMasterFolderId(): Promise<string> {
   return folder.folderId;
 }
 
-export async function resolveNotebookDocId(params: Omit<NotebookSyncPayload, "content">): Promise<string> {
+export async function resolveNotebookDocId(params: Omit<NotebookSyncPayload, "content" | "subjects">): Promise<string> {
   const map = await getStorageValue<NotebookDocMap>(NOTEBOOK_DOC_MAP_STORAGE_KEY, {});
   const mapHit = map[String(params.notebookId)];
   const folderId = await getOrCreateMasterFolderId();
@@ -70,7 +68,7 @@ export async function syncNotebookSnapshot(item: NotebookSyncPayload): Promise<{
   usedEquationFallback: boolean;
 }> {
   const docId = await resolveNotebookDocId(item);
-  const translation = translateNotebookPayloadToDocText(item.content);
+  const translation = translateNotebookPayloadToDocText(item.content, item.subjects);
   await writeNotebookSnapshot(docId, translation.textToAppend);
 
   return {

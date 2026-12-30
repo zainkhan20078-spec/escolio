@@ -9,9 +9,7 @@ export function createNotebookSnapshotWriter({
 
   return async (docId, text) => {
     const previousWrite = pendingByDocument.get(docId) ?? Promise.resolve();
-    const currentWrite = previousWrite
-      .catch(() => undefined)
-      .then(() => replaceDocument(docId, text));
+    const currentWrite = previousWrite.catch(() => undefined).then(() => replaceDocument(docId, text));
 
     pendingByDocument.set(docId, currentWrite);
     try {

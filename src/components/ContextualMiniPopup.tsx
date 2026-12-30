@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import type { FeatureToggles } from "../storage/db";
 import { getHotkeysForFeatureSet } from "../utils/hotkeyRegistry";
 import { ManualToolbar, type ManualAction } from "./ManualToolbar";
@@ -52,92 +52,33 @@ function resolveManualAction(
   return map[actionId] ?? null;
 }
 
+/** Quick insert and the shortcut list, shown in the notebook's drawer. */
 export function ContextualMiniPopup({ features, onInsert }: ContextualMiniPopupProps) {
-  const [open, setOpen] = useState(false);
-  const popupRef = useRef<HTMLDivElement>(null);
-
   const hotkeys = useMemo(() => getHotkeysForFeatureSet(features), [features]);
   const manualActions = useMemo(() => toManualActions(features), [features]);
 
-  useEffect(() => {
-    if (!open) return;
-    const closeOnOutsidePointer = (event: PointerEvent) => {
-      if (event.target instanceof Node && !popupRef.current?.contains(event.target)) {
-        setOpen(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOnOutsidePointer);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsidePointer);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-
   return (
-    <div ref={popupRef} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((current) => !current)}
-        className="rounded-full border border-slate-600 bg-slate-900 px-2 py-1 text-sm font-semibold text-slate-100 hover:border-indigo-400"
-        aria-label="Open contextual help"
-      >
-        ?
-      </button>
-
-      {open && (
-        <div className="absolute right-0 z-20 mt-2 w-[24rem] rounded-md border border-slate-700 bg-slate-950 p-3 shadow-lg shadow-black/40">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-100">Current Tab Help</h3>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded px-1 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              Close
-            </button>
+    <div className="shortcuts">
+      <h4>Quick insert</h4>
+      <ManualToolbar
+        title="Quick insert"
+        actions={manualActions}
+        onAction={(action) => {
+          const resolved = resolveManualAction(action.id);
+          if (resolved) onInsert(resolved.token, resolved.feature);
+        }}
+      />
+      <h4>Keyboard shortcuts</h4>
+      <dl>
+        {hotkeys.map((hotkey) => (
+          <div key={hotkey.id}>
+            <dt>{hotkey.label}</dt>
+            <dd>
+              <kbd>{hotkey.combo}</kbd>
+            </dd>
           </div>
-
-          <div className="max-h-56 overflow-y-auto rounded-md border border-slate-800">
-            <table className="min-w-full text-left text-xs">
-              <thead className="bg-slate-900 text-slate-300">
-                <tr>
-                  <th className="px-2 py-1.5 font-medium">Action</th>
-                  <th className="px-2 py-1.5 font-medium">Key</th>
-                </tr>
-              </thead>
-              <tbody>
-                {hotkeys.map((hotkey) => (
-                  <tr key={hotkey.id} className="border-t border-slate-800 text-slate-300">
-                    <td className="px-2 py-1.5">{hotkey.label}</td>
-                    <td className="px-2 py-1.5 font-mono">{hotkey.combo}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="mt-3">
-            <ManualToolbar
-              title="Manual Insert"
-              actions={manualActions}
-              defaultCollapsed={false}
-              onAction={(action) => {
-                const resolved = resolveManualAction(action.id);
-                if (!resolved) {
-                  return;
-                }
-
-                onInsert(resolved.token, resolved.feature);
-                setOpen(false);
-              }}
-            />
-          </div>
-        </div>
-      )}
+        ))}
+      </dl>
     </div>
   );
 }

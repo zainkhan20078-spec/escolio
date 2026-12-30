@@ -9,26 +9,35 @@ interface DecryptedApiKey {
   plainKey: string;
 }
 
+// Aliases that follow the provider's current model are used where they exist, so the defaults
+// do not stop working when a model is retired.
 const DEFAULT_PROVIDERS: Array<Omit<AIProvider, "id">> = [
   {
     name: "Gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
-    models: ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"],
+    models: ["gemini-flash-latest", "gemini-3.5-flash-lite"],
     protocol: "gemini",
   },
   {
     name: "Groq",
     baseUrl: "https://api.groq.com/openai/v1",
-    models: ["llama-3.3-70b-versatile", "qwen/qwen3-32b"],
+    models: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
     protocol: "openai-compatible",
   },
   {
     name: "OpenRouter",
     baseUrl: "https://openrouter.ai/api/v1",
-    models: ["google/gemini-flash-1.5", "deepseek/deepseek-r1:free"],
+    models: ["openrouter/free", "openrouter/auto"],
     protocol: "openai-compatible",
   },
 ];
+
+/** Defaults shipped before 1.0.0, all retired by their providers during 2026. */
+const RETIRED_DEFAULT_MODELS: Record<string, string[]> = {
+  gemini: ["gemini-2.0-flash", "gemini-2.0-flash-lite", "gemini-1.5-flash"],
+  groq: ["llama-3.3-70b-versatile", "qwen/qwen3-32b"],
+  openrouter: ["google/gemini-flash-1.5", "deepseek/deepseek-r1:free"],
+};
 
 function toBase64(bytes: Uint8Array): string {
   let value = "";
@@ -109,14 +118,6 @@ async function decryptText(cipherText: string): Promise<string> {
   return new TextDecoder().decode(plain);
 }
 
-export async function encryptLocalSecret(value: string): Promise<string> {
-  return encryptText(value);
-}
-
-export async function decryptLocalSecret(value: string): Promise<string> {
-  return decryptText(value);
-}
-
 export async function ensureDefaultProviders(): Promise<AIProvider[]> {
   await db.transaction("rw", [db.aiProviders, db.apiKeys], async () => {
     const existing = await db.aiProviders.toArray();
@@ -130,6 +131,15 @@ export async function ensureDefaultProviders(): Promise<AIProvider[]> {
       } else if (canonical.id && provider.id) {
         await db.apiKeys.where("providerId").equals(provider.id).modify({ providerId: canonical.id });
         await db.aiProviders.delete(provider.id);
+      }
+    }
+
+    // Only lists the user never changed are replaced.
+    for (const provider of DEFAULT_PROVIDERS) {
+      const name = provider.name.toLowerCase();
+      const stored = canonicalByName.get(name);
+      if (stored?.id && stored.models.join() === RETIRED_DEFAULT_MODELS[name].join()) {
+        await db.aiProviders.update(stored.id, { models: provider.models });
       }
     }
 

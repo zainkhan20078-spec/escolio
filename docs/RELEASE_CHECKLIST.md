@@ -13,7 +13,7 @@ Treat this as a go/no-go gate for each public release. The repository can verify
 
 ## Identity, OAuth, and permissions
 
-- [ ] Set the release version and final name, description, icons, and minimum Chrome version in both `manifest.json` and `public/manifest.json`.
+- [ ] Set the release version and final name, description, icons, and minimum Chrome version in `public/manifest.json`, and keep `package.json` in step.
 - [ ] Confirm the production Google OAuth client is publisher-owned, configured for the final Chrome extension ID, and approved for the scopes actually used. Verify the consent screen and any required Google verification.
 - [ ] Review every permission and host permission against the release's shipped features. Remove access that is not needed.
 - [ ] Decide whether automatic CAPTCHA detection on all sites is essential. If retaining `"<all_urls>"`, explain the user benefit and behavior clearly in the store listing and privacy notice; otherwise, narrow or remove the access and test the affected features.
@@ -47,7 +47,7 @@ npm run validate:production
 
 - [ ] Load the built `dist/` folder into a clean Chrome profile and check install, startup, side panel, and update/version behavior.
 - [ ] Test notebook editing, subject management, local persistence, export/import, and deletion.
-- [ ] Test offline behavior and queued/retried Google Docs sync, then verify Drive search and Google web search with production configuration.
+- [ ] Test offline behavior and queued/retried Google Docs sync, then verify Drive search with production configuration, and that Web opens a Google results tab.
 - [ ] Test each supported AI provider, key setup/removal, request failures, and the exact context users choose to send.
 - [ ] Test supported PDF/DOCX/text/archive/image ingestion, size-limit errors, OCR, screen capture, and page reading.
 - [ ] Test watch and auto web-agent modes and CAPTCHA notifications. Confirm the extension does not solve or bypass CAPTCHA challenges.

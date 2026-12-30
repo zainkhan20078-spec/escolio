@@ -1,12 +1,10 @@
 import { addWatchModeHighlight, detectCaptchaFindings, solveCaptchaWithFallback } from "./agent/captchaSolver";
-import { classifyRole, findBestElementByHint, type AgentPageSnapshot, type InteractiveElement } from "./agent/domExtractor";
 import {
-  generateMousePath,
-  randomScrollStep,
-  randomTypingDelay,
-  shouldMakeTypingMistake,
-  typoForChar,
-} from "./typing/humanSimulator";
+  classifyRole,
+  findBestElementByHint,
+  type AgentPageSnapshot,
+  type InteractiveElement,
+} from "./agent/domExtractor";
 import type { AgentAction } from "./agent/webAgent";
 
 interface FullPageCaptureChunk {
@@ -135,62 +133,26 @@ function dispatchMouse(type: string, x: number, y: number, target: HTMLElement):
   );
 }
 
-async function humanClick(target: HTMLElement): Promise<void> {
+function clickElement(target: HTMLElement): void {
+  target.scrollIntoView({ block: "center" });
   const rect = target.getBoundingClientRect();
-  const end = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  const start = { x: Math.max(2, end.x - 120), y: Math.max(2, end.y - 90) };
-  const path = generateMousePath(start, end, { steps: 20, jitter: 1.6 });
-
-  for (const point of path) {
-    dispatchMouse("mousemove", point.x, point.y, target);
-    await sleep(12 + Math.floor(Math.random() * 20));
-  }
-
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
   target.focus();
-  await sleep(80 + Math.floor(Math.random() * 60));
-  dispatchMouse("mousedown", end.x, end.y, target);
-  await sleep(40 + Math.floor(Math.random() * 40));
-  dispatchMouse("mouseup", end.x, end.y, target);
-  dispatchMouse("click", end.x, end.y, target);
+  dispatchMouse("mousedown", x, y, target);
+  dispatchMouse("mouseup", x, y, target);
+  dispatchMouse("click", x, y, target);
 }
 
-function dispatchInput(target: HTMLInputElement | HTMLTextAreaElement): void {
+function typeInto(target: HTMLInputElement | HTMLTextAreaElement, text: string): void {
+  target.focus();
+  // Frameworks such as React track the value property, so the browser's own setter is used to
+  // make sure they see the change.
+  const prototype = target instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  const setValue = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+  setValue?.call(target, target.value + text);
   target.dispatchEvent(new Event("input", { bubbles: true }));
   target.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
-async function humanType(target: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<void> {
-  target.focus();
-  target.click();
-
-  for (const char of text) {
-    const shouldMistake = shouldMakeTypingMistake(0.05) && /[a-zA-Z]/.test(char);
-    if (shouldMistake) {
-      const typo = typoForChar(char);
-      target.value += typo;
-      dispatchInput(target);
-      await sleep(randomTypingDelay());
-      await sleep(300);
-      target.value = target.value.slice(0, -1);
-      dispatchInput(target);
-      await sleep(randomTypingDelay());
-    }
-
-    target.value += char;
-    dispatchInput(target);
-    await sleep(randomTypingDelay());
-  }
-}
-
-async function humanScroll(scrollBy?: number): Promise<void> {
-  const distance = typeof scrollBy === "number" ? scrollBy : randomScrollStep();
-  const slices = Math.max(4, Math.floor(Math.abs(distance) / 100));
-  const perSlice = distance / slices;
-
-  for (let index = 0; index < slices; index += 1) {
-    window.scrollBy({ top: perSlice, behavior: "auto" });
-    await sleep(25 + Math.floor(Math.random() * 70));
-  }
 }
 
 async function previewAction(action: AgentAction): Promise<{ ok: boolean; message: string }> {
@@ -227,7 +189,7 @@ async function executeAgentAction(action: AgentAction): Promise<{ ok: boolean; m
   }
 
   if (action.type === "scroll") {
-    await humanScroll(action.scrollBy);
+    window.scrollBy({ top: action.scrollBy ?? 400 });
     return { ok: true, message: "Scroll complete." };
   }
 
@@ -248,7 +210,7 @@ async function executeAgentAction(action: AgentAction): Promise<{ ok: boolean; m
     return { ok: false, message: `Target not found: ${action.targetHint}` };
   }
 
-  await humanClick(target);
+  clickElement(target);
 
   if (action.type === "click") {
     clearHighlight();
@@ -260,7 +222,7 @@ async function executeAgentAction(action: AgentAction): Promise<{ ok: boolean; m
       return { ok: false, message: "Target is not a text input." };
     }
 
-    await humanType(target, action.value ?? "");
+    typeInto(target, action.value ?? "");
     clearHighlight();
     return { ok: true, message: "Typing complete." };
   }

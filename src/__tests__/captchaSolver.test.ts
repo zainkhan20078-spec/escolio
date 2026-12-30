@@ -60,6 +60,7 @@ describe("solveCaptchaWithFallback", () => {
   function makeDeps(detectImpl: () => CaptchaFinding[]) {
     return {
       detect: vi.fn(detectImpl),
+      hasResponse: vi.fn(() => false),
       sleep: vi.fn<(ms: number) => Promise<void>>().mockResolvedValue(undefined),
       highlight: vi.fn(),
     };
@@ -112,5 +113,36 @@ describe("solveCaptchaWithFallback", () => {
 
     expect(result).toMatchObject({ solved: false, level: 3 });
     expect(result.message).toContain("Timed out");
+  });
+
+  it("does not claim success while the CAPTCHA is still on the page", async () => {
+    vi.useFakeTimers();
+    const deps = makeDeps(() => [fakeFinding(document.createElement("div"))]);
+    deps.sleep.mockImplementation(async (ms) => {
+      vi.advanceTimersByTime(ms);
+    });
+
+    const result = await solveCaptchaWithFallback({ waitTimeoutMs: 10_000 }, deps);
+    vi.useRealTimers();
+
+    expect(deps.sleep.mock.calls.length).toBeGreaterThan(1);
+    expect(result.solved).toBe(false);
+  });
+
+  it("accepts the provider's response even though the widget stays visible", async () => {
+    const deps = makeDeps(() => [fakeFinding(document.createElement("div"))]);
+    deps.sleep.mockImplementation(async () => {
+      deps.hasResponse.mockReturnValue(true);
+    });
+    expect(await solveCaptchaWithFallback({}, deps)).toMatchObject({ solved: true, level: 2 });
+  });
+
+  it("does not wait on a badge or a hidden widget", async () => {
+    const element = document.createElement("div");
+    const deps = makeDeps(() => [
+      { ...fakeFinding(element), kind: "badge" },
+      { ...fakeFinding(element), visible: false },
+    ]);
+    expect(await solveCaptchaWithFallback({}, deps)).toMatchObject({ solved: true, level: 0 });
   });
 });
