@@ -63,7 +63,7 @@ export function FileDropZone({ onTextIngested }: FileDropZoneProps) {
         />
         <FileUp size={18} strokeWidth={1.75} aria-hidden="true" />
         <span>Drop files or choose from your computer</span>
-        <small>PDF, DOCX, TXT, MD, PNG, JPG, ZIP or RAR. Files are read on this device.</small>
+        <small>PDF, DOCX, TXT, MD, PNG, JPG or ZIP. Files are read on this device.</small>
       </label>
       <p className="panel-note" role="status">
         {busy ? "Reading files..." : status}

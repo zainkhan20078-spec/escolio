@@ -1,3 +1,5 @@
+import { recognizeText } from "../ingest/textRecognition";
+
 export interface ScreenReadResult {
   extractedText: string;
   imageDataUrl: string;
@@ -14,21 +16,9 @@ export async function captureVisibleScreen(): Promise<string> {
   return chrome.tabs.captureVisibleTab({ format: "png" });
 }
 
-export async function readTextFromImageDataUrl(imageDataUrl: string): Promise<string> {
-  // Tesseract and its language data are large; load only when OCR runs.
-  const { createWorker } = await import("tesseract.js");
-  const worker = await createWorker("spa+eng");
-  try {
-    const { data } = await worker.recognize(imageDataUrl);
-    return data.text;
-  } finally {
-    await worker.terminate();
-  }
-}
-
 export async function captureAndReadScreen(): Promise<ScreenReadResult> {
   const imageDataUrl = await captureVisibleScreen();
-  const extractedText = await readTextFromImageDataUrl(imageDataUrl);
+  const extractedText = await recognizeText(imageDataUrl);
 
   return {
     extractedText,

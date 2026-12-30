@@ -387,7 +387,7 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".pdf,.txt,.md,.docx,.png,.jpg,.jpeg,.zip,.rar"
+          accept=".pdf,.txt,.md,.docx,.png,.jpg,.jpeg,.zip"
           hidden
           onChange={(event) => {
             void handleFiles(event.target.files);

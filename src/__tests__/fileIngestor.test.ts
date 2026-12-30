@@ -78,4 +78,9 @@ describe("PDF ingestion", () => {
     expect(result.items).toHaveLength(1);
     expect(result.items[0].text).toContain("PDF parser works");
   });
+
+  it("explains what to do with a RAR file", async () => {
+    const file = new File([new Uint8Array([0x52, 0x61, 0x72])], "notes.rar");
+    await expect(ingestFiles([file])).rejects.toThrow(/make a ZIP/);
+  });
 });
