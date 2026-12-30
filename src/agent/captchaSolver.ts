@@ -25,6 +25,7 @@ export interface CaptchaWaitOptions {
 }
 
 interface Deps {
+  hasResponse: () => boolean;
   detect: () => CaptchaFinding[];
   sleep: (ms: number) => Promise<void>;
   highlight: (finding: CaptchaFinding) => void;
@@ -170,18 +171,27 @@ export function clearCaptchaHighlight(element: HTMLElement): void {
   delete element.dataset.captchaPreviousOutline;
 }
 
+// Providers write their token here once the challenge is passed. The widget itself stays on the page.
+const RESPONSE_FIELDS = "[name='g-recaptcha-response'], [name='h-captcha-response'], [name='cf-turnstile-response']";
+
+function hasCaptchaResponse(): boolean {
+  return Array.from(document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(RESPONSE_FIELDS)).some(
+    (field) => field.value.trim().length > 0,
+  );
+}
+
 /**
- * Human-in-the-loop CAPTCHA handling.
+ * Hands a CAPTCHA to the user and waits for them.
  *
- * CAPTCHA widgets live in cross-origin iframes that synthetic events cannot
- * reach, so this module never tries to "click through" them. It detects the
- * provider, highlights the widget, notifies the extension UI, and then waits
- * for the user to solve it before reporting the outcome to the agent.
+ * Nothing here answers a challenge. The widget is highlighted, the user is notified, and the
+ * outcome is reported as solved only when the provider has issued a response or no visible
+ * challenge is left on the page.
  */
 export async function solveCaptchaWithFallback(
   options: CaptchaWaitOptions = {},
   deps: Deps = {
     detect: detectCaptchaFindings,
+    hasResponse: hasCaptchaResponse,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     highlight: addWatchModeHighlight,
   },
@@ -189,25 +199,17 @@ export async function solveCaptchaWithFallback(
   const waitTimeoutMs = options.waitTimeoutMs ?? 120_000;
   const pollIntervalMs = options.pollIntervalMs ?? 2_000;
   const deadline = Date.now() + waitTimeoutMs;
+  // Badges only announce background checks, and hidden widgets ask nothing of the user.
+  const findOpen = () => deps.detect().find((finding) => finding.visible && finding.kind !== "badge");
 
-  const findings = deps.detect();
-  const interactive = findings.filter((candidate) => candidate.kind !== "badge");
-  const first = interactive.find((candidate) => candidate.visible) ?? interactive[0] ?? findings[0];
-
-  if (!first) {
-    return {
-      solved: true,
-      level: 0,
-      message: "No CAPTCHA detected.",
-    };
+  let target = findOpen();
+  if (!target || deps.hasResponse()) {
+    return { solved: true, level: 0, message: "No CAPTCHA needs an answer." };
   }
-
-  let target: CaptchaFinding = first;
 
   deps.highlight(target);
 
-  const message =
-    `${target.label} detected. Please solve it in the page — ` + `the agent will continue once it is gone.`;
+  const message = `${target.label} detected. Please solve it in the page; the agent will continue once it is done.`;
 
   options.notifyManualRequired?.(message);
   if (typeof chrome !== "undefined" && chrome.runtime?.sendMessage) {
@@ -219,29 +221,20 @@ export async function solveCaptchaWithFallback(
 
   while (Date.now() < deadline) {
     await deps.sleep(Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())));
-    const seen: CaptchaFinding = target;
-    const remaining: CaptchaFinding[] = deps.detect().filter((candidate) => candidate.element !== seen.element);
 
-    if (remaining.length === 0) {
-      clearCaptchaHighlight(seen.element);
-      return {
-        solved: true,
-        level: 2,
-        message: `${seen.label} solved manually by the user.`,
-      };
+    const open = findOpen();
+    if (!open || deps.hasResponse()) {
+      clearCaptchaHighlight(target.element);
+      return { solved: true, level: 2, message: `${target.label} solved by you.` };
     }
 
-    const next: CaptchaFinding = remaining.find((candidate) => candidate.visible) ?? remaining[0];
-    if (next.element !== seen.element) {
-      clearCaptchaHighlight(seen.element);
-      target = next;
+    if (open.element !== target.element) {
+      clearCaptchaHighlight(target.element);
+      target = open;
       deps.highlight(target);
     }
   }
 
-  return {
-    solved: false,
-    level: 3,
-    message: `Timed out waiting for manual ${target.label} solution.`,
-  };
+  clearCaptchaHighlight(target.element);
+  return { solved: false, level: 3, message: `Timed out waiting for you to solve ${target.label}.` };
 }

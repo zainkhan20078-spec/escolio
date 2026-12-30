@@ -116,7 +116,7 @@ Google sign-in asks for three scopes at once: view and manage your Google Docs, 
     ├── notebook/     Notebook operations and the sync queue
     ├── storage/      IndexedDB schema and backups
     ├── styles/       Design tokens and CSS
-    ├── typing/       Paced typing and the practice-mistake generator
+    ├── typing/       Paced writing to Docs and the practice-mistake generator
     ├── utils/        Shortcut registry
     ├── __tests__/    Unit and integration tests
     ├── background.ts     Service worker

@@ -25,6 +25,7 @@ All notable changes to Escolio are documented here. The format follows [Keep a C
 - The AI Assistant receives equations as readable text instead of stored data.
 - The New notebook shortcut is Alt+N. Chrome reserves Ctrl+Shift+N for incognito windows.
 - Page reading, the browser agent and CAPTCHA alerts now work in the built extension. The content script could not load.
+- The browser agent reports a CAPTCHA as solved only when it is, and its typing registers on sites built with React.
 - Browser agent plans are no longer rewritten before being read.
 - Saving notebook settings no longer restores archived subjects.
 - The Google Docs status no longer claims a sync that never happened.
@@ -34,4 +35,5 @@ All notable changes to Escolio are documented here. The format follows [Keep a C
 
 ### Removed
 
+- The browser agent no longer imitates a person: random delays, wandering mouse paths and deliberate typos are gone.
 - RAR import, which never worked in the built extension.

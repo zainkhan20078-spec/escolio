@@ -101,7 +101,7 @@ In an AI Assistant subject, open **Browser agent**, describe a goal and run it. 
 - **Watch mode** (default) outlines the target and asks before each action.
 - **Auto mode** asks only before actions whose labels look destructive, such as delete or buy. That check is a word match and can miss things, so do not use auto mode where a wrong click matters.
 
-It types one character at a time with irregular pauses, occasionally typing a wrong letter and correcting it, and moves and scrolls in small steps.
+It fills a field in one step and clicks once. It does not disguise itself as a person, so some sites may refuse it.
 
 On every page, whether or not the agent is running, Escolio looks for CAPTCHA boxes (reCAPTCHA, hCaptcha, Turnstile and generic ones). When one appears it outlines it, brings the tab to the front and shows a notification. Solving it is up to you.
 
