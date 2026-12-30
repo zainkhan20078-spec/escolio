@@ -339,13 +339,11 @@ export function NotebookView({
                   .map((text) => convertMathAstToPlainText(text).text.trim())
                   .filter(Boolean)
                   .join("\n\n")}
-                currentValue={content.aiChat}
+                savedNotes={content.aiChat}
+                onSavedNotesChange={(text) => onChange("aiChat", text)}
                 selectedProviderId={selectedProviderId}
                 onProviderChange={onProviderChange}
-                onAppendToNotebook={(text) => {
-                  const spacer = content.aiChat.trim().length > 0 ? "\n\n" : "";
-                  onChange("aiChat", `${content.aiChat}${spacer}${text}`);
-                }}
+                onAppendToNotebook={onIngestText}
               />
             </div>
           </div>

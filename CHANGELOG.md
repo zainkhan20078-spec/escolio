@@ -32,6 +32,8 @@ All notable changes to Escolio are documented here. The format follows [Keep a C
 - PDF import and text recognition now work in the built extension, including offline.
 - Physics notes and added subjects reach Google Docs as readable text.
 - Default AI models that providers had retired are replaced.
+- Imported text and saved AI answers are visible and editable under Saved notes in the AI Assistant. Before, they were stored but never shown.
+- Google Docs commands and the browser agent work with a single key for Gemini, Groq or OpenRouter.
 
 ### Removed
 

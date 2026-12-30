@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../storage/db";
-import { generateWithProvider } from "../ai/aiRouter";
+import { generateWithProvider, routeAIRequest } from "../ai/aiRouter";
 import { saveApiKey } from "../ai/keyPool";
 import { installChromeStorageMock, removeChromeMock } from "./helpers/chromeStorageMock";
 import { resetDb } from "./helpers/resetDb";
@@ -139,5 +139,47 @@ describe("generateWithProvider", () => {
     expect(sent).toContain("Notebook context:");
     expect(sent).toContain("thermodynamics notes");
     expect(sent).toContain("Task:");
+  });
+});
+
+describe("routeAIRequest", () => {
+  it("uses the one service that has a key, whatever the difficulty", async () => {
+    await seedProvider({
+      name: "Gemini",
+      baseUrl: "https://gemini.test.example/v1beta",
+      models: ["g"],
+      protocol: "gemini",
+      apiKey: "g-key",
+    });
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async () => jsonResponse({ candidates: [{ content: { parts: [{ text: "HARD" }] } }] }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const result = await routeAIRequest({ prompt: "Prove it", verbatim: true });
+
+    expect(result.routeTaken).toBe("hard:gemini+gemini->gemini-judge");
+    expect(fetchMock.mock.calls.every(([url]) => String(url).startsWith("https://gemini.test.example"))).toBe(true);
+  });
+
+  it("works without a Gemini key", async () => {
+    await seedProvider({
+      name: "Groq",
+      baseUrl: "https://groq.test.example/v1",
+      models: ["q"],
+      protocol: "openai-compatible",
+      apiKey: "q-key",
+    });
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementation(async () =>
+        jsonResponse({ choices: [{ message: { content: "SIMPLE" } }] }),
+      ) as unknown as typeof fetch;
+
+    expect((await routeAIRequest({ prompt: "Hi", verbatim: true })).routeTaken).toBe("simple:groq-direct");
+  });
+
+  it("names the missing service when there is no key at all", async () => {
+    await expect(routeAIRequest({ prompt: "Hi" })).rejects.toThrow("No available API key for provider Gemini");
   });
 });

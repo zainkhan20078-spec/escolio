@@ -18,7 +18,9 @@ import {
 
 interface AIChatProps {
   notebookContext: string;
-  currentValue: string;
+  /** Answers and imported text kept with the notebook. */
+  savedNotes: string;
+  onSavedNotesChange: (text: string) => void;
   selectedProviderId: number | null;
   onProviderChange: (providerId: number) => void;
   onAppendToNotebook: (text: string) => void;
@@ -40,6 +42,8 @@ function describeAction({ type, targetHint, value }: AgentAction): string {
 
 export function AIChat({
   notebookContext,
+  savedNotes,
+  onSavedNotesChange,
   selectedProviderId,
   onProviderChange,
   onAppendToNotebook,
@@ -199,7 +203,7 @@ export function AIChat({
       setRouteMeta({ route: result.routeTaken, tokens: result.tokensUsed });
       onAppendToNotebook(result.text);
       setCopied(false);
-      report(`${selectedProvider.name} answered. The answer was added to your notes.`);
+      report(`${selectedProvider.name} answered. The answer was added to Saved notes.`);
       setPrompt("");
     } catch (error) {
       fail(`Request failed: ${error instanceof Error ? error.message : "Unknown provider error"}`);
@@ -320,7 +324,7 @@ export function AIChat({
           rows={3}
         />
         <div className="composer-bar">
-          <p className="composer-hint">Answers are added to your notes.</p>
+          <p className="composer-hint">Answers are added to Saved notes.</p>
           <button
             type="button"
             className="btn btn--primary composer-ask"
@@ -372,6 +376,18 @@ export function AIChat({
           )}
         </article>
       )}
+
+      <div className="saved-notes">
+        <h2 id="saved-notes-title">Saved notes</h2>
+        <textarea
+          className="saved-notes-text sheet"
+          aria-labelledby="saved-notes-title"
+          value={savedNotes}
+          onChange={(event) => onSavedNotesChange(event.target.value)}
+          placeholder="Answers and imported text are kept here. You can edit them."
+          rows={3}
+        />
+      </div>
 
       <div className="view-footer">
         <details className="disclosure" ref={keyDetailsRef}>
@@ -492,7 +508,7 @@ export function AIChat({
           <div className="form-stack">
             <p>
               Use the question box to say where the answer should go, for example: add this to the Thermodynamics
-              section. This needs a Gemini key.
+              section. This needs a key for Gemini, Groq or OpenRouter.
             </p>
             <div className="button-row">
               <button type="button" className="btn" disabled={busy} onClick={() => void handleSend()}>

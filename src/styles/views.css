@@ -585,3 +585,31 @@
     padding: var(--space-2) var(--space-3) var(--space-4);
   }
 }
+
+/* Answers and imported text kept with the notebook. */
+.saved-notes {
+  margin-top: var(--space-6);
+}
+
+.saved-notes h2 {
+  margin-bottom: var(--space-3);
+  font-size: var(--text-md);
+}
+
+.saved-notes-text {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  max-height: 60vh;
+  border: 0;
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  resize: none;
+  field-sizing: content;
+}
+
+.saved-notes-text::placeholder {
+  color: var(--ink-faint);
+}

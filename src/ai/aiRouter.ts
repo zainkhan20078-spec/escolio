@@ -6,6 +6,7 @@ import {
   markKeyRateLimited,
   markKeyUsed,
   type ProviderRegistry,
+  listKeysForProvider,
 } from "./keyPool";
 import { applyStylePass } from "./stylePass";
 
@@ -247,10 +248,10 @@ async function withMissingInfoLoop(params: {
   return answer;
 }
 
-async function classifyDifficulty(gemini: AIProvider, prompt: string): Promise<Difficulty> {
+async function classifyDifficulty(provider: AIProvider, prompt: string): Promise<Difficulty> {
   const raw = await callModel({
-    provider: gemini,
-    model: gemini.models[0],
+    provider,
+    model: provider.models[0],
     messages: [
       {
         role: "user",
@@ -272,13 +273,17 @@ function pickModel(provider: AIProvider, fallback = 0): string {
 async function getProviderByFallback(names: string[]): Promise<AIProvider> {
   await ensureDefaultProviders();
 
+  let firstKnown: AIProvider | null = null;
   for (const name of names) {
     const provider = await getProviderByName(name);
-    if (provider?.id) {
-      return provider;
-    }
+    if (!provider?.id) continue;
+    // One saved key is enough: services without one are passed over.
+    if ((await listKeysForProvider(provider.id)).length > 0) return provider;
+    firstKnown ??= provider;
   }
 
+  // With no key anywhere, the call fails with a message that names the service.
+  if (firstKnown) return firstKnown;
   throw new Error("No provider available for requested route.");
 }
 
@@ -287,8 +292,8 @@ async function logRoute(log: AILog): Promise<void> {
 }
 
 export async function routeAIRequest(request: RouteRequest, _registry?: ProviderRegistry): Promise<RouteResult> {
-  const gemini = await getProviderByFallback(["Gemini"]);
-  const difficulty = await classifyDifficulty(gemini, request.prompt);
+  const primary = await getProviderByFallback(["Gemini", "Groq", "OpenRouter"]);
+  const difficulty = await classifyDifficulty(primary, request.prompt);
 
   const contextPrefix = request.notebookContext?.trim()
     ? `Notebook context:\n${request.notebookContext.trim()}\n\n`
@@ -306,10 +311,10 @@ export async function routeAIRequest(request: RouteRequest, _registry?: Provider
   let tokensUsed = Math.ceil(request.prompt.length / 4);
 
   if (difficulty === "simple") {
-    routeTaken = "simple:gemini-direct";
+    routeTaken = `simple:${primary.name.toLowerCase()}-direct`;
     finalRaw = await withMissingInfoLoop({
-      provider: gemini,
-      model: pickModel(gemini, 0),
+      provider: primary,
+      model: pickModel(primary, 0),
       baseMessages,
       pageContextProvider: request.pageContextProvider,
     });
@@ -378,7 +383,7 @@ export async function routeAIRequest(request: RouteRequest, _registry?: Provider
   const styled = request.verbatim
     ? finalRaw
     : await applyStylePass(finalRaw, async (prompt) =>
-        callModel({ provider: gemini, model: pickModel(gemini, 1), messages: [{ role: "user", content: prompt }] }),
+        callModel({ provider: primary, model: pickModel(primary, 1), messages: [{ role: "user", content: prompt }] }),
       );
 
   tokensUsed += Math.ceil((finalRaw.length + styled.length) / 4);
