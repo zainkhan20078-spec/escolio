@@ -13,7 +13,7 @@ Escolio is free for individuals to use for personal, non-commercial purposes und
 
 ## How to ask
 
-[Open an issue](https://github.com/zainkhan20078-spec/studyforge-chrome-extension/issues/new?title=Commercial%20license%20request) titled "Commercial license request" with:
+[Open an issue](https://github.com/zainkhan20078-spec/escolio/issues/new?title=Commercial%20license%20request) titled "Commercial license request" with:
 
 1. Your company name
 2. What you want to use and how

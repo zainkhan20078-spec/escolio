@@ -4,7 +4,7 @@
 
 Escolio is a Chrome extension for students of 2º de Bachillerato. It puts a squared notebook in the browser's side panel, where you can write maths and physics with typeset equation templates, keep Lengua notes beside them, search everything you have written and, with your own API key, ask an AI service about it. Notes are saved on your computer; Google Docs sync is optional.
 
-[![CI](https://github.com/zainkhan20078-spec/studyforge-chrome-extension/actions/workflows/ci.yml/badge.svg)](https://github.com/zainkhan20078-spec/studyforge-chrome-extension/actions/workflows/ci.yml)
+[![CI](https://github.com/zainkhan20078-spec/escolio/actions/workflows/ci.yml/badge.svg)](https://github.com/zainkhan20078-spec/escolio/actions/workflows/ci.yml)
 
 An *escolio* (scholium) is the note a reader writes beside a text to explain it, a word mathematicians still use.
 
@@ -40,8 +40,8 @@ The [user guide](docs/GUIDE.md) covers the rest, including Google Docs sync, bac
 Escolio is not on the Chrome Web Store. You build it and load it unpacked. You need Node.js 22.13 or newer and Google Chrome 120 or newer.
 
 ```bash
-git clone https://github.com/zainkhan20078-spec/studyforge-chrome-extension.git
-cd studyforge-chrome-extension
+git clone https://github.com/zainkhan20078-spec/escolio.git
+cd escolio
 npm install
 npm run build
 ```
