@@ -33,7 +33,7 @@ An *escolio* (scholium) is the note a reader writes beside a text to explain it,
 
 A 16-second recording: type a line, insert a template, fill it, preview and change subject. [MP4 version](docs/media/demo.mp4).
 
-The [user guide](docs/GUIDE.md) covers the rest, including Google Docs sync, backup and keyboard shortcuts.
+The [user manual](docs/MANUAL.md) covers the rest, including Google Docs sync, backup and keyboard shortcuts.
 
 ## Install
 
@@ -54,7 +54,7 @@ On Windows, clone to a short path such as `C:\code`. Chrome cannot load files wh
 
 ## Use it with your own AI key
 
-Escolio has no AI service of its own. Create a key with Gemini, Groq, OpenRouter or any service that speaks the OpenAI chat format, then choose **AI key** at the bottom of the left bar (in the side panel, the menu at the top right), pick the provider and paste it. The provider bills or limits you under its own terms. Google Docs commands and the browser agent need a Gemini key. See the [guide](docs/GUIDE.md#ai-key) for adding another provider.
+Escolio has no AI service of its own. Create a key with Gemini, Groq, OpenRouter or any service that speaks the OpenAI chat format, then choose **AI key** at the bottom of the left bar (in the side panel, the menu at the top right), pick the provider and paste it. The provider bills or limits you under its own terms. Google Docs commands and the browser agent need a key for Gemini, Groq or OpenRouter. See the [manual](docs/MANUAL.md#add-your-ai-key) for adding another provider.
 
 Answers can be wrong. Check them against your textbook.
 
@@ -103,7 +103,7 @@ Google sign-in asks for three scopes at once: view and manage your Google Docs, 
 
 ```text
 .
-├── docs/             Design notes, guide and media
+├── docs/             Design notes, manual, development notes and media
 ├── public/           Manifest, icons and brand mark
 ├── scripts/          Build helpers and release checks
 └── src/
@@ -123,7 +123,7 @@ Google sign-in asks for three scopes at once: view and manage your Google Docs, 
     └── contentScript.ts  Script injected into web pages
 ```
 
-Read [DESIGN.md](docs/DESIGN.md) before changing the interface, [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and [GUIDE.md](docs/GUIDE.md#developer-setup) for OAuth and build details.
+Read [DESIGN.md](docs/DESIGN.md) before changing the interface, [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and [DEVELOPMENT.md](docs/DEVELOPMENT.md) for OAuth and build details.
 
 ## Licence
 
