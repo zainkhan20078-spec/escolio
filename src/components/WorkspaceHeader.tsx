@@ -1,148 +1,153 @@
-import { useState, type ChangeEvent, type RefObject } from "react";
-import type { AIProvider } from "../storage/db";
-import { saveApiKey } from "../ai/keyPool";
+import { useState } from "react";
+import { ChevronDown, Ellipsis, Library, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { useMediaQuery } from "../hooks/useMediaQuery";
 import type { SyncSnapshot } from "../notebook/syncQueue";
-import type { WorkspaceMode } from "../notebook/notebookOps";
-import { SyncStatusIndicator } from "./SyncStatusIndicator";
+import { getNotebookSubjects } from "../storage/db";
+import { NotebookSidebar, type NotebookSidebarProps } from "./NotebookSidebar";
+import { AiKeyForm, type AiKeyProps } from "./shell/AiKeyForm";
+import { Menu } from "./shell/Menu";
+import { Modal } from "./shell/Modal";
+import { NavList, type NavProps } from "./shell/NavList";
+import { BackupItems, RailFooter, type BackupProps } from "./shell/RailFooter";
 
 interface WorkspaceHeaderProps {
-  providers: AIProvider[];
-  selectedProviderId: number | null;
-  onProviderChange: (providerId: number) => void;
+  nav: NavProps;
+  sidebar: NotebookSidebarProps;
   syncSnapshot: SyncSnapshot;
-  statusMessage: string;
-  isBusy: boolean;
-  activeView: WorkspaceMode;
-  onNavigate: (view: WorkspaceMode) => void;
-  onExport: () => void;
-  onImportClick: () => void;
-  onImportChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  importInputRef: RefObject<HTMLInputElement | null>;
+  aiKey: AiKeyProps;
+  backup: BackupProps;
 }
 
-const NAV_ITEMS: Array<[WorkspaceMode, string]> = [
-  ["editor", "Editor"],
-  ["search", "Search"],
-  ["analytics", "Analytics"],
-  ["help", "Help"],
-];
+const icon = { size: 18, strokeWidth: 1.75 } as const;
 
-export function WorkspaceHeader({
-  providers,
-  selectedProviderId,
-  onProviderChange,
-  syncSnapshot,
-  statusMessage,
-  isBusy,
-  activeView,
-  onNavigate,
-  onExport,
-  onImportClick,
-  onImportChange,
-  importInputRef,
-}: WorkspaceHeaderProps) {
-  const [quickApiKey, setQuickApiKey] = useState("");
-  const [quickKeyStatus, setQuickKeyStatus] = useState("");
+function Brand() {
+  return (
+    <div className="brand">
+      <img src="/brand/mark.svg" alt="" width={30} height={30} />
+      <span>Escolio</span>
+    </div>
+  );
+}
 
-  const handleQuickSaveKey = async () => {
-    const providerId = selectedProviderId;
-    if (!providerId || !quickApiKey.trim()) {
-      setQuickKeyStatus("Choose a provider and enter its API key.");
-      return;
-    }
-
-    try {
-      await saveApiKey({ providerId, key: quickApiKey });
-      setQuickApiKey("");
-      setQuickKeyStatus("API key saved securely in this browser.");
-      window.dispatchEvent(new Event("ai-providers-updated"));
-    } catch (error) {
-      setQuickKeyStatus(error instanceof Error ? error.message : "Could not save API key.");
-    }
-  };
+function Rail({ nav, sidebar, syncSnapshot, aiKey, backup }: WorkspaceHeaderProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const toggle = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
   return (
-    <header className="hub-bar">
-      <div className="brand-block">
-        <div className="brand-mark" aria-hidden="true">
-          S
-        </div>
-        <div className="brand-copy">
-          <strong>StudyForge</strong>
-          <span>2º Bachillerato</span>
-        </div>
-      </div>
-      <nav className="hub-navigation" aria-label="Workspace views">
-        {NAV_ITEMS.map(([view, label]) => (
-          <button
-            key={view}
-            type="button"
-            className={activeView === view ? "hub-nav-button active" : "hub-nav-button"}
-            aria-current={activeView === view ? "page" : undefined}
-            onClick={() => onNavigate(view)}
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
-      <div className="hub-key-area">
-        <label className="sr-only" htmlFor="quick-provider">
-          API provider
-        </label>
-        <select
-          id="quick-provider"
-          value={selectedProviderId ?? ""}
-          onChange={(event) => onProviderChange(Number(event.target.value))}
-          aria-label="Provider for API key"
+    <header className={collapsed ? "rail rail--icons" : "rail"}>
+      <div className="rail-brand">
+        {collapsed ? <img src="/brand/mark.svg" alt="Escolio" width={30} height={30} /> : <Brand />}
+        <button
+          type="button"
+          className="rail-toggle"
+          aria-label={toggle}
+          title={toggle}
+          onClick={() => setCollapsed(!collapsed)}
         >
-          {providers.map((provider) => (
-            <option key={provider.id} value={provider.id}>
-              {provider.name}
-            </option>
-          ))}
-        </select>
-        <label className="sr-only" htmlFor="quick-api-key">
-          API key
-        </label>
-        <input
-          id="quick-api-key"
-          type="password"
-          value={quickApiKey}
-          onChange={(event) => setQuickApiKey(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void handleQuickSaveKey();
-          }}
-          placeholder="Add API key"
-          autoComplete="off"
-        />
-        <button type="button" onClick={() => void handleQuickSaveKey()}>
-          Save
+          {collapsed ? <PanelLeftOpen {...icon} /> : <PanelLeftClose {...icon} />}
         </button>
-        {quickKeyStatus && (
-          <span className="key-save-status" role="status">
-            {quickKeyStatus}
-          </span>
-        )}
       </div>
-      <div className="hub-status">
-        <SyncStatusIndicator snapshot={syncSnapshot} />
-        <details className="backup-menu">
-          <summary aria-label="Backup and data actions" title="Backup and data">
-            •••
-          </summary>
-          <div className="backup-menu-panel">
-            <strong>Backup & data</strong>
-            <button type="button" onClick={onExport} disabled={isBusy}>
-              Export backup
-            </button>
-            <button type="button" onClick={onImportClick} disabled={isBusy}>
-              Import backup
-            </button>
-            <input ref={importInputRef} type="file" accept="application/json" onChange={onImportChange} hidden />
-            <span role="status">{statusMessage}</span>
-          </div>
-        </details>
-      </div>
+      <NavList {...nav} variant={collapsed ? "icons" : "list"} />
+      {collapsed ? (
+        <div className="rail-spacer">
+          <button
+            type="button"
+            className="rail-action rail-action--icon"
+            aria-label="Show notebooks"
+            title="Show notebooks"
+            onClick={() => setCollapsed(false)}
+          >
+            <Library {...icon} />
+          </button>
+        </div>
+      ) : (
+        <NotebookSidebar {...sidebar} />
+      )}
+      <RailFooter syncSnapshot={syncSnapshot} aiKey={aiKey} backup={backup} compact={collapsed} />
     </header>
   );
+}
+
+function TopBar({ nav, sidebar, syncSnapshot, aiKey, backup }: WorkspaceHeaderProps) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const notebook = sidebar.notebooks.find((item) => item.id === sidebar.activeNotebookId);
+  const subject = notebook && getNotebookSubjects(notebook).find((item) => item.id === sidebar.activeModule);
+  const location = [notebook?.name, subject?.name].filter(Boolean).join(" / ") || "Notebooks";
+
+  // Anything that leaves the drawer's own list closes it first.
+  const closing =
+    <Args extends unknown[]>(action: (...args: Args) => void) =>
+    (...args: Args) => {
+      setDrawerOpen(false);
+      action(...args);
+    };
+
+  return (
+    <header className="topbar">
+      <div className="topbar-row">
+        <img src="/brand/mark.svg" alt="Escolio" width={30} height={30} />
+        <button
+          type="button"
+          className="topbar-location"
+          aria-haspopup="dialog"
+          aria-expanded={drawerOpen}
+          title={location}
+          onClick={() => setDrawerOpen(true)}
+        >
+          <span>{location}</span>
+          <ChevronDown {...icon} />
+        </button>
+        <Menu
+          label="AI key and backup"
+          triggerClassName="rail-action rail-action--icon"
+          panelClassName="key-panel"
+          trigger={<Ellipsis {...icon} />}
+        >
+          <AiKeyForm {...aiKey} />
+          <div className="key-panel-backup">
+            <BackupItems {...backup} />
+          </div>
+        </Menu>
+      </div>
+      <NavList {...nav} variant="tabs" />
+
+      {drawerOpen && (
+        <Modal className="drawer" label="Notebooks" dismissOnBackdrop onClose={() => setDrawerOpen(false)}>
+          <div className="drawer-body">
+            <div className="rail-brand">
+              <Brand />
+              <button
+                type="button"
+                className="rail-toggle"
+                aria-label="Close notebooks"
+                title="Close notebooks"
+                onClick={() => setDrawerOpen(false)}
+              >
+                <X {...icon} />
+              </button>
+            </div>
+            <NotebookSidebar
+              {...sidebar}
+              onOpenNotebook={closing(sidebar.onOpenNotebook)}
+              onCreateNotebook={closing(sidebar.onCreateNotebook)}
+              onOpenSettings={closing(sidebar.onOpenSettings)}
+              onAddSubject={closing(sidebar.onAddSubject)}
+              onSearch={closing(sidebar.onSearch)}
+            />
+            <RailFooter
+              syncSnapshot={syncSnapshot}
+              aiKey={aiKey}
+              backup={{ ...backup, onExport: closing(backup.onExport), onImport: closing(backup.onImport) }}
+            />
+          </div>
+        </Modal>
+      )}
+    </header>
+  );
+}
+
+/** The board-green frame: a rail when there is room, a two-row top bar in the side panel. */
+export function WorkspaceHeader(props: WorkspaceHeaderProps) {
+  const wide = useMediaQuery("(min-width: 760px)");
+  return wide ? <Rail {...props} /> : <TopBar {...props} />;
 }

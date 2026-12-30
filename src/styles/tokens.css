@@ -7,6 +7,7 @@
   --board-deep: #103529;
   --board-raised: #215647;
   --board-line: #34695a;
+  --board-control: #7fa597;
   --chalk: #f1f7f3;
   --chalk-muted: #b4cfc3;
 
@@ -14,12 +15,13 @@
   --page: #ffffff;
   --desk: #e8eeea;
   --desk-line: #cdd9d2;
+  --control-line: #75877e;
   --grid: #dfe7f3;
 
   /* Ink: printed text. */
   --ink: #15231d;
   --ink-soft: #4a5c54;
-  --ink-faint: #61736b;
+  --ink-faint: #5a6b63;
 
   /* Pen: anything the student fills in, plus links. */
   --pen: #2443c0;

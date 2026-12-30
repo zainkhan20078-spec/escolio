@@ -1,17 +1,33 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  ChevronRight,
+  Ellipsis,
+  PenLine,
+  Plus,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
 import { getNotebookSubjects, type Notebook, type NotebookSubject } from "../storage/db";
 import { firstEnabledModule } from "../notebook/notebookOps";
+import { Menu, MenuItem } from "./shell/Menu";
 
-interface NotebookSidebarProps {
+export interface NotebookSidebarProps {
   notebooks: Notebook[];
   activeNotebookId: number | null;
   activeModule: string | null;
+  /** Off outside the editor, where the current nav item is already "where you are". */
+  markCurrent: boolean;
   expandedNotebookIds: number[];
   onOpenNotebook: (notebook: Notebook, module: string | null) => void;
   onToggleExpand: (notebookId: number) => void;
   onCreateNotebook: () => void;
   onOpenSettings: (notebookId: number) => void;
-  onMoveNotebook: (notebookId: number, direction: "left" | "right") => void;
+  onMoveNotebook: (notebookId: number, direction: "up" | "down") => void;
   onDeleteNotebook: (notebookId: number) => void;
   onAddSubject: (notebookId: number) => void;
   onRenameSubject: (notebookId: number, subject: NotebookSubject) => void;
@@ -20,237 +36,236 @@ interface NotebookSidebarProps {
   onSearch: (query: string) => void;
 }
 
-export function NotebookSidebar({
-  notebooks,
+const icon = { size: 18, strokeWidth: 1.75 } as const;
+
+type NotebookNodeProps = Omit<NotebookSidebarProps, "notebooks" | "onCreateNotebook" | "onSearch"> & {
+  notebook: Notebook & { id: number };
+  position: number;
+  total: number;
+  needle: string;
+};
+
+function NotebookNode({
+  notebook,
+  position,
+  total,
+  needle,
   activeNotebookId,
   activeModule,
+  markCurrent,
   expandedNotebookIds,
-  onOpenNotebook,
-  onToggleExpand,
-  onCreateNotebook,
-  onOpenSettings,
-  onMoveNotebook,
-  onDeleteNotebook,
-  onAddSubject,
-  onRenameSubject,
-  onArchiveSubject,
-  onRestoreSubject,
-  onSearch,
-}: NotebookSidebarProps) {
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [query, setQuery] = useState("");
-
-  const searchNeedle = query.trim().toLowerCase();
-  const visibleNotebooks = notebooks
-    .map((notebook) => ({
-      notebook,
-      subjects: [...getNotebookSubjects(notebook), ...(notebook.archivedSubjects ?? [])],
-    }))
-    .filter(({ notebook, subjects }) => {
-      return (
-        !searchNeedle ||
-        notebook.name.toLowerCase().includes(searchNeedle) ||
-        subjects.some((subject) => subject.name.toLowerCase().includes(searchNeedle))
-      );
-    });
-
-  const handOffToSearch = () => {
-    if (query.trim()) {
-      onSearch(query);
-    }
-  };
+  ...actions
+}: NotebookNodeProps) {
+  const { id } = notebook;
+  const isCurrent = id === activeNotebookId;
+  const nameMatches = notebook.name.toLowerCase().includes(needle);
+  const matching = (subject: NotebookSubject) => nameMatches || subject.name.toLowerCase().includes(needle);
+  const subjects = getNotebookSubjects(notebook).filter(matching);
+  const archived = notebook.archivedSubjects ?? [];
+  const isExpanded = (needle !== "" && !nameMatches) || expandedNotebookIds.includes(id);
+  // With no subject to mark, the notebook itself is "where you are".
+  const markName =
+    markCurrent && isCurrent && !getNotebookSubjects(notebook).some((subject) => subject.id === activeModule);
 
   return (
-    <aside className={`workspace-sidebar ${isCollapsed ? "sidebar-collapsed" : ""}`} aria-label="Notebook navigation">
-      <div className="sidebar-heading">
-        <div>
-          <span className="eyebrow">Library</span>
-          <h2>Your notebooks</h2>
-        </div>
+    <li>
+      <div className="shelf-row">
         <button
           type="button"
-          className="icon-button"
-          onClick={onCreateNotebook}
-          aria-label="Create notebook"
-          title="Create notebook"
+          className="shelf-chevron"
+          aria-expanded={isExpanded}
+          aria-label={`${isExpanded ? "Collapse" : "Expand"} ${notebook.name}`}
+          title={isExpanded ? "Collapse" : "Expand"}
+          onClick={() => actions.onToggleExpand(id)}
         >
-          +
+          <ChevronRight {...icon} />
         </button>
-      </div>
-      <div className="sidebar-search">
-        <label className="sr-only" htmlFor="sidebar-search">
-          Search notebooks and subjects
-        </label>
-        <input
-          id="sidebar-search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              handOffToSearch();
-            }
-          }}
-          placeholder="Find notebook or subject"
-        />
         <button
           type="button"
-          aria-label="Search notes and ask AI"
-          title="Search notes and ask AI"
-          onClick={handOffToSearch}
+          className={isCurrent ? "shelf-name shelf-name--current" : "shelf-name"}
+          title={notebook.name}
+          onClick={() => actions.onOpenNotebook(notebook, firstEnabledModule(notebook))}
         >
-          ↵
+          <span className={markName ? "shelf-text marked" : "shelf-text"}>{notebook.name}</span>
         </button>
+        <Menu label={`Options for ${notebook.name}`} triggerClassName="shelf-more" trigger={<Ellipsis {...icon} />}>
+          <MenuItem icon={<SlidersHorizontal {...icon} />} onClick={() => actions.onOpenSettings(id)}>
+            Notebook settings
+          </MenuItem>
+          <MenuItem
+            icon={<ArrowUp {...icon} />}
+            disabled={position === 0}
+            onClick={() => actions.onMoveNotebook(id, "up")}
+          >
+            Move up
+          </MenuItem>
+          <MenuItem
+            icon={<ArrowDown {...icon} />}
+            disabled={position === total - 1}
+            onClick={() => actions.onMoveNotebook(id, "down")}
+          >
+            Move down
+          </MenuItem>
+          <MenuItem icon={<Trash2 {...icon} />} danger onClick={() => actions.onDeleteNotebook(id)}>
+            Delete notebook
+          </MenuItem>
+        </Menu>
       </div>
-      <div className="notebook-tree">
-        {visibleNotebooks.map(({ notebook }, index) => {
-          const notebookId = notebook.id;
-          const isCurrentNotebook = notebookId === activeNotebookId;
-          const notebookMatches = notebook.name.toLowerCase().includes(searchNeedle);
-          const isExpanded = notebookId
-            ? (Boolean(searchNeedle) && !notebookMatches) || expandedNotebookIds.includes(notebookId)
-            : false;
-          const displayedSubjects =
-            searchNeedle && !notebookMatches
-              ? getNotebookSubjects(notebook).filter((subject) => subject.name.toLowerCase().includes(searchNeedle))
-              : getNotebookSubjects(notebook);
-          return (
-            <section key={notebookId} className="tree-group">
-              <div className={isCurrentNotebook ? "tree-folder active" : "tree-folder"}>
-                <button
-                  type="button"
-                  className="folder-select"
-                  onClick={() => {
-                    onOpenNotebook(notebook, firstEnabledModule(notebook));
-                    if (notebookId) {
-                      onToggleExpand(notebookId);
-                    }
-                  }}
-                  aria-expanded={isExpanded}
-                >
-                  <span className="tree-chevron" aria-hidden="true">
-                    {isExpanded ? "▾" : "▸"}
-                  </span>
-                  <span className="folder-icon" aria-hidden="true">
-                    ▰
-                  </span>
-                  <span className="folder-name">{notebook.name}</span>
-                </button>
-                <details className="folder-options">
-                  <summary aria-label={`Options for ${notebook.name}`} title="Notebook options">
-                    •••
-                  </summary>
-                  <div>
-                    <button type="button" onClick={() => notebookId && onOpenSettings(notebookId)}>
-                      Notebook settings
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      onClick={() => notebookId && onMoveNotebook(notebookId, "left")}
-                    >
-                      Move up
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === notebooks.length - 1}
-                      onClick={() => notebookId && onMoveNotebook(notebookId, "right")}
-                    >
-                      Move down
-                    </button>
-                    <button
-                      type="button"
-                      className="danger-action"
-                      onClick={() => {
-                        if (notebookId && window.confirm(`Delete "${notebook.name}" and its notes?`))
-                          onDeleteNotebook(notebookId);
-                      }}
-                    >
-                      Delete notebook
-                    </button>
-                  </div>
-                </details>
-              </div>
-              {isExpanded && (
-                <div className="tree-children">
-                  {displayedSubjects.map((subject) => (
-                    <div className="tree-subject-row" key={subject.id}>
-                      <button
-                        type="button"
-                        className={
-                          isCurrentNotebook && activeModule === subject.id ? "tree-subtab active" : "tree-subtab"
-                        }
-                        onClick={() => onOpenNotebook(notebook, subject.id)}
-                      >
-                        <span className="subtab-dot" aria-hidden="true" />
-                        {subject.name}
-                      </button>
-                      <details
-                        className="subject-options"
-                        onClick={(event) => {
-                          if ((event.target as HTMLElement).closest("button")) {
-                            const menu = event.currentTarget;
-                            window.setTimeout(() => {
-                              menu.open = false;
-                            }, 0);
-                          }
-                        }}
-                      >
-                        <summary aria-label={`Options for ${subject.name}`} title="Subject options">
-                          •••
-                        </summary>
-                        <div>
-                          <button type="button" onClick={() => notebookId && onRenameSubject(notebookId, subject)}>
-                            Rename subject
-                          </button>
-                          <button
-                            type="button"
-                            className="danger-action"
-                            onClick={() => notebookId && onArchiveSubject(notebookId, subject)}
-                          >
-                            Archive subject
-                          </button>
-                        </div>
-                      </details>
-                    </div>
-                  ))}
-                  {notebook.archivedSubjects?.length ? (
-                    <details className="archived-tree-menu">
-                      <summary>Archived · {notebook.archivedSubjects.length}</summary>
-                      <div>
-                        {notebook.archivedSubjects.map((subject) => (
-                          <div className="archived-tree-row" key={subject.id}>
-                            <span>{subject.name}</span>
-                            <button type="button" onClick={() => notebookId && onRestoreSubject(notebookId, subject)}>
-                              Restore
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </details>
-                  ) : null}
+
+      {isExpanded && (
+        <div className="shelf-children">
+          <ul>
+            {subjects.map((subject) => {
+              const active = isCurrent && activeModule === subject.id;
+              return (
+                <li className="shelf-row" key={subject.id}>
                   <button
                     type="button"
-                    className="tree-settings-link"
-                    onClick={() => notebookId && onAddSubject(notebookId)}
+                    className="shelf-subject"
+                    aria-current={active ? "true" : undefined}
+                    title={subject.name}
+                    onClick={() => actions.onOpenNotebook(notebook, subject.id)}
                   >
-                    + Add subject
+                    <span className={active && markCurrent ? "shelf-text marked" : "shelf-text"}>{subject.name}</span>
                   </button>
-                </div>
-              )}
-            </section>
-          );
-        })}
-        {notebooks.length === 0 && <p className="sidebar-empty">Create a notebook to get started.</p>}
+                  <Menu
+                    label={`Options for ${subject.name}`}
+                    triggerClassName="shelf-more"
+                    trigger={<Ellipsis {...icon} />}
+                  >
+                    <MenuItem icon={<PenLine {...icon} />} onClick={() => actions.onRenameSubject(id, subject)}>
+                      Rename subject
+                    </MenuItem>
+                    <MenuItem icon={<Archive {...icon} />} onClick={() => actions.onArchiveSubject(id, subject)}>
+                      Archive subject
+                    </MenuItem>
+                  </Menu>
+                </li>
+              );
+            })}
+          </ul>
+          {archived.length > 0 && (
+            <details className="shelf-shelved">
+              <summary>
+                <ChevronRight {...icon} />
+                Archived ({archived.length})
+              </summary>
+              <ul>
+                {archived.map((subject) => (
+                  <li className="shelf-row" key={subject.id}>
+                    <span className="shelf-subject" title={subject.name}>
+                      <span className="shelf-text">{subject.name}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="shelf-more"
+                      aria-label={`Restore ${subject.name}`}
+                      title="Restore"
+                      onClick={() => actions.onRestoreSubject(id, subject)}
+                    >
+                      <ArchiveRestore {...icon} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <button type="button" className="shelf-add" onClick={() => actions.onAddSubject(id)}>
+            <Plus {...icon} />
+            Add subject
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function NotebookSidebar({ notebooks, onCreateNotebook, onSearch, ...rest }: NotebookSidebarProps) {
+  const [query, setQuery] = useState("");
+  const treeRef = useRef<HTMLUListElement>(null);
+  const findRef = useRef<HTMLInputElement>(null);
+  const rows = notebooks.reduce((total, notebook) => total + 1 + getNotebookSubjects(notebook).length, 0);
+  const previousRows = useRef(rows);
+
+  const { activeNotebookId, activeModule } = rest;
+  useEffect(() => {
+    treeRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [activeNotebookId, activeModule, notebooks.length]);
+
+  // Deleting or archiving removes the button that had focus; keep the keyboard in the list.
+  useEffect(() => {
+    const removed = rows < previousRows.current;
+    previousRows.current = rows;
+    const focused = document.activeElement;
+    if (removed && (focused === document.body || focused instanceof HTMLDialogElement)) findRef.current?.focus();
+  }, [rows]);
+
+  const needle = query.trim().toLowerCase();
+  const visible = notebooks.filter((notebook) =>
+    [notebook, ...getNotebookSubjects(notebook), ...(notebook.archivedSubjects ?? [])].some((item) =>
+      item.name.toLowerCase().includes(needle),
+    ),
+  );
+
+  return (
+    <section className="shelf" aria-label="Notebooks">
+      <div className="shelf-heading">
+        <h2>Notebooks</h2>
+        <button
+          type="button"
+          className="shelf-more"
+          onClick={onCreateNotebook}
+          aria-label="New notebook"
+          title="New notebook"
+        >
+          <Plus {...icon} />
+        </button>
       </div>
-      <button
-        type="button"
-        className="sidebar-collapse-button"
-        onClick={() => setIsCollapsed((collapsed) => !collapsed)}
-        aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      <form
+        className="shelf-find"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (needle) onSearch(query);
+        }}
       >
-        {isCollapsed ? "›" : "‹"}
-      </button>
-    </aside>
+        <input
+          ref={findRef}
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label="Find notebook or subject"
+          placeholder="Find notebook or subject"
+        />
+        {needle && (
+          <button
+            type="submit"
+            className="shelf-more"
+            aria-label="Search notes and ask AI"
+            title="Search notes and ask AI"
+          >
+            <ArrowRight {...icon} />
+          </button>
+        )}
+      </form>
+      <ul className="shelf-tree" ref={treeRef}>
+        {visible.map((notebook) =>
+          notebook.id ? (
+            <NotebookNode
+              key={notebook.id}
+              {...rest}
+              notebook={notebook as Notebook & { id: number }}
+              position={notebooks.indexOf(notebook)}
+              total={notebooks.length}
+              needle={needle}
+            />
+          ) : null,
+        )}
+        {notebooks.length === 0 && <li className="shelf-empty">Create a notebook to get started.</li>}
+        {notebooks.length > 0 && visible.length === 0 && (
+          <li className="shelf-empty">No match. Press Enter to search inside your notes.</li>
+        )}
+      </ul>
+    </section>
   );
 }

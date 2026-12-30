@@ -1,21 +1,28 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useReducer, useRef, useState } from "react";
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { Eye, SquareSigma, Pencil, Redo2, Undo2 } from "lucide-react";
 import {
   createEquationBlock,
   createTextBlock,
   getOrderedSlots,
   getPrimarySlotId,
-  parseMathDocument,
   removeBlock,
   removeNode,
   replaceNodeWith,
-  serializeMathDocument,
   setSlotText,
   updateTextBlock,
+  type EquationBlock,
   type MathBlock,
-  type MathDocument,
   type MathEditorMode,
   type MathNode,
-  type MathSlot,
 } from "./MathAST";
 import { renderMathNodeAsText } from "../google/astToDocs";
 import { applyTextMacroOnSpace, resolveMathMacro } from "./MacroEngine";
@@ -32,16 +39,28 @@ import {
 import {
   insertBlockAfter,
   insertTextAtEditableCursor,
-  isCaretAtBoundary,
   placeCaretAtEnd,
   setCaretOffsetInElement,
 } from "./mathEditorDom";
-import type { EquationBlock } from "./MathAST";
+import { EquationBlockView } from "./editor/EquationBlockView";
+import type { SlotBinding } from "./editor/EquationNode";
+import { TemplatePanel } from "./editor/TemplatePanel";
+import { useMathDocument } from "./editor/useMathDocument";
+import { getAdjacentSlot, getClosestSlot, isCaretAtEdge } from "./editor/slotNavigation";
+
+export interface EditorHeaderParts {
+  /** Undo, redo, templates and preview buttons. */
+  actions: ReactNode;
+  copyAll: () => void;
+}
 
 interface MathEditorProps {
   value: string;
   mode?: MathEditorMode;
   onChange: (nextSerializedValue: string) => void;
+  renderHeader?: (parts: EditorHeaderParts) => ReactNode;
+  /** Rendered under the page, inside the scrolling desk. */
+  footer?: ReactNode;
 }
 
 export interface MathEditorHandle {
@@ -55,133 +74,22 @@ type ActiveEditorState =
   | { type: "text"; blockId: string }
   | null;
 
-interface MathEditorState {
-  document: MathDocument;
-  undoStack: MathDocument[];
-  redoStack: MathDocument[];
-}
-
-type MathEditorAction =
-  | { type: "edit"; update: (document: MathDocument) => MathDocument }
-  | { type: "replace"; document: MathDocument }
-  | { type: "undo" }
-  | { type: "redo" };
-
-function mathEditorReducer(state: MathEditorState, action: MathEditorAction): MathEditorState {
-  if (action.type === "replace") {
-    return { document: action.document, undoStack: [], redoStack: [] };
-  }
-  if (action.type === "undo") {
-    const previous = state.undoStack[state.undoStack.length - 1];
-    if (!previous) return state;
-    return {
-      document: previous,
-      undoStack: state.undoStack.slice(0, -1),
-      redoStack: [...state.redoStack, state.document],
-    };
-  }
-  if (action.type === "redo") {
-    const next = state.redoStack[state.redoStack.length - 1];
-    if (!next) return state;
-    return {
-      document: next,
-      undoStack: [...state.undoStack, state.document].slice(-50),
-      redoStack: state.redoStack.slice(0, -1),
-    };
-  }
-  const document = action.update(state.document);
-  if (document === state.document) return state;
-  return {
-    document,
-    undoStack: [...state.undoStack, state.document].slice(-50),
-    redoStack: [],
-  };
-}
-
-function getClosestSlot(
-  block: EquationBlock,
-  activeSlotId: string,
-  direction: "up" | "down" | "left" | "right",
-  slotRefs: Record<string, HTMLSpanElement | null>,
-): HTMLSpanElement | null {
-  const currentElement = slotRefs[activeSlotId];
-  const currentRect = currentElement?.getBoundingClientRect();
-  if (!currentRect) return null;
-  const currentX = currentRect.left + currentRect.width / 2;
-  const currentY = currentRect.top + currentRect.height / 2;
-  let best: { element: HTMLSpanElement; score: number } | null = null;
-
-  for (const pointer of getOrderedSlots(block)) {
-    if (pointer.slotId === activeSlotId) continue;
-    const element = slotRefs[pointer.slotId];
-    const rect = element?.getBoundingClientRect();
-    if (!element || !rect) continue;
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    const primary =
-      direction === "up"
-        ? currentY - y
-        : direction === "down"
-          ? y - currentY
-          : direction === "left"
-            ? currentX - x
-            : x - currentX;
-    if (primary <= 1) continue;
-    const secondary = direction === "up" || direction === "down" ? Math.abs(x - currentX) : Math.abs(y - currentY);
-    const score = primary + secondary * 1.6;
-    if (!best || score < best.score) best = { element, score };
-  }
-  return best?.element ?? null;
-}
-
 export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function MathEditor(
-  { value, mode = "math", onChange },
+  { value, mode = "math", onChange, renderHeader, footer },
   ref,
 ) {
-  const [editorState, dispatch] = useReducer(mathEditorReducer, value, (initialValue) => ({
-    document: parseMathDocument(initialValue),
-    undoStack: [],
-    redoStack: [],
-  }));
+  const { document: documentState, canUndo, canRedo, edit, undo, redo } = useMathDocument(value, onChange);
   const [previewMode, setPreviewMode] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
-  const documentState = editorState.document;
 
   const slotRefs = useRef<Record<string, HTMLSpanElement | null>>({});
   const textRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
   const pendingFocusRef = useRef<PendingFocus>(null);
   const activeEditorRef = useRef<ActiveEditorState>(null);
-  const lastExternalValueRef = useRef(value);
 
-  const serializedDocument = useMemo(() => serializeMathDocument(documentState), [documentState]);
   const toolbarActions: ManualAction[] = mode === "physics" ? PHYSICS_ACTIONS : BASE_MATH_ACTIONS;
   const templates = mode === "physics" ? PHYSICS_TEMPLATES : MATH_TEMPLATES;
-  const templateGroups = useMemo(
-    () =>
-      Array.from(new Set(templates.map((template) => template.topic))).map((topic) => ({
-        topic,
-        templates: templates.filter((template) => template.topic === topic),
-      })),
-    [templates],
-  );
-
-  useEffect(() => {
-    if (value === lastExternalValueRef.current) {
-      return;
-    }
-
-    lastExternalValueRef.current = value;
-    const parsed = parseMathDocument(value);
-    if (serializeMathDocument(parsed) !== serializedDocument) {
-      dispatch({ type: "replace", document: parsed });
-    }
-  }, [value, serializedDocument]);
-
-  useEffect(() => {
-    if (serializedDocument !== value) {
-      onChange(serializedDocument);
-    }
-  }, [serializedDocument, value, onChange]);
 
   useEffect(() => {
     const pending = pendingFocusRef.current;
@@ -209,6 +117,12 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
     pendingFocusRef.current = null;
   }, [documentState]);
 
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timer = window.setTimeout(() => setCopyStatus(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
+
   const insertAtActiveCursor = (token: string) => {
     const activeEditor = activeEditorRef.current;
     if (!activeEditor) {
@@ -226,7 +140,7 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
       const nextText = `${textarea.value.slice(0, start)}${token}${textarea.value.slice(end)}`;
       const nextCursor = start + token.length;
 
-      dispatch({ type: "edit", update: (current) => updateTextBlock(current, activeEditor.blockId, nextText) });
+      edit((current) => updateTextBlock(current, activeEditor.blockId, nextText));
       window.requestAnimationFrame(() => {
         const target = textRefs.current[activeEditor.blockId];
         if (!target) {
@@ -244,11 +158,7 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
     }
 
     const { nextText, nextCaret } = insertTextAtEditableCursor(slotElement, token);
-    dispatch({
-      type: "edit",
-      update: (current) =>
-        setSlotText(current, activeEditor.blockId, activeEditor.nodeId, activeEditor.slotKey, nextText),
-    });
+    edit((current) => setSlotText(current, activeEditor.blockId, activeEditor.nodeId, activeEditor.slotKey, nextText));
 
     window.requestAnimationFrame(() => {
       const target = slotRefs.current[activeEditor.slotId];
@@ -264,23 +174,15 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
     insertTokenAtCursor: insertAtActiveCursor,
   }));
 
-  const moveSlotFocus = (block: EquationBlock, activeSlotId: string, direction: "next" | "previous") => {
-    const slots = getOrderedSlots(block);
-    const index = slots.findIndex((slot) => slot.slotId === activeSlotId);
-    if (index < 0) {
-      return;
-    }
+  const focusSlot = (element: HTMLElement) => {
+    element.focus();
+    placeCaretAtEnd(element);
+  };
 
-    const target = slots[direction === "next" ? index + 1 : index - 1];
-    if (!target) {
-      return;
-    }
-
-    const targetElement = slotRefs.current[target.slotId];
-    if (targetElement) {
-      targetElement.focus();
-      placeCaretAtEnd(targetElement);
-    }
+  const addTextAfter = (blockId: string) => {
+    const textBlock = createTextBlock("");
+    pendingFocusRef.current = { type: "text", blockId: textBlock.id };
+    edit((current) => ({ ...current, blocks: insertBlockAfter(current.blocks, blockId, textBlock) }));
   };
 
   const handleTextBlockKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>, block: MathBlock) => {
@@ -297,7 +199,7 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
       });
       if (result.applied) {
         event.preventDefault();
-        dispatch({ type: "edit", update: (current) => updateTextBlock(current, block.id, result.nextText) });
+        edit((current) => updateTextBlock(current, block.id, result.nextText));
         window.requestAnimationFrame(() => {
           const freshTarget = textRefs.current[block.id];
           freshTarget?.focus();
@@ -311,10 +213,7 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
       event.preventDefault();
       const equationBlock = createEquationBlock();
       pendingFocusRef.current = { type: "slot", slotId: getPrimarySlotId(equationBlock.nodes[0]) };
-      dispatch({
-        type: "edit",
-        update: (current) => ({ ...current, blocks: insertBlockAfter(current.blocks, block.id, equationBlock) }),
-      });
+      edit((current) => ({ ...current, blocks: insertBlockAfter(current.blocks, block.id, equationBlock) }));
     }
   };
 
@@ -329,210 +228,68 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
     }
 
     const macroNode = resolveMathMacro(node.value.text.trim(), mode);
+    if (macroNode?.type === "limit") macroNode.approach.text = "x→0";
     if (!macroNode) {
       return false;
     }
 
     event.preventDefault();
     pendingFocusRef.current = { type: "slot", slotId: getPrimarySlotId(macroNode) };
-    dispatch({ type: "edit", update: (current) => replaceNodeWith(current, blockId, node.id, macroNode) });
+    edit((current) => replaceNodeWith(current, blockId, node.id, macroNode));
     return true;
   };
 
   const handleSlotKeyDown = (
-    event: React.KeyboardEvent<HTMLSpanElement>,
+    event: KeyboardEvent<HTMLSpanElement>,
     blockId: string,
-    block: EquationBlock,
     node: MathNode,
-    slot: MathSlot,
     slotKey: string,
   ) => {
     if (handleSlotMacro(blockId, node, slotKey, event)) {
       return;
     }
 
+    const current = event.currentTarget;
+
     if (event.key === "Tab") {
-      event.preventDefault();
-      moveSlotFocus(block, slot.id, event.shiftKey ? "previous" : "next");
-      return;
-    }
-
-    if (event.key === "ArrowRight" && isCaretAtBoundary(event.currentTarget, "end")) {
-      event.preventDefault();
-      moveSlotFocus(block, slot.id, "next");
-      return;
-    }
-
-    if (event.key === "ArrowLeft" && isCaretAtBoundary(event.currentTarget, "start")) {
-      event.preventDefault();
-      moveSlotFocus(block, slot.id, "previous");
+      // At the first or last field Tab leaves the equation, so keyboard users are never trapped.
+      const target = getAdjacentSlot(current, event.shiftKey ? -1 : 1);
+      if (target) {
+        event.preventDefault();
+        focusSlot(target);
+      }
       return;
     }
 
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      const target = getClosestSlot(block, slot.id, event.key === "ArrowUp" ? "up" : "down", slotRefs.current);
+      const target = getClosestSlot(current, event.key === "ArrowUp" ? "up" : "down");
       if (target) {
         event.preventDefault();
-        target.focus();
-        placeCaretAtEnd(target);
+        focusSlot(target);
       }
       return;
     }
 
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      const target = getClosestSlot(block, slot.id, event.key === "ArrowLeft" ? "left" : "right", slotRefs.current);
-      if (target && isCaretAtBoundary(event.currentTarget, event.key === "ArrowLeft" ? "start" : "end")) {
+      const forward = event.key === "ArrowRight";
+      if (!isCaretAtEdge(current, forward ? "end" : "start")) return;
+      const target = getAdjacentSlot(current, forward ? 1 : -1);
+      if (target) {
         event.preventDefault();
-        target.focus();
-        placeCaretAtEnd(target);
+        focusSlot(target);
       }
       return;
     }
 
     if (event.key === "Enter") {
       event.preventDefault();
-      if (!event.shiftKey) {
-        const slots = getOrderedSlots(block);
-        const index = slots.findIndex((item) => item.slotId === slot.id);
-        const nextSlot = slots[index + 1];
-        const nextElement = nextSlot ? slotRefs.current[nextSlot.slotId] : null;
-        if (nextElement) {
-          nextElement.focus();
-          placeCaretAtEnd(nextElement);
-          return;
-        }
+      const target = event.shiftKey ? null : getAdjacentSlot(current, 1);
+      if (target) {
+        focusSlot(target);
+        return;
       }
-      const textBlock = createTextBlock("");
-      pendingFocusRef.current = { type: "text", blockId: textBlock.id };
-      dispatch({
-        type: "edit",
-        update: (current) => ({ ...current, blocks: insertBlockAfter(current.blocks, blockId, textBlock) }),
-      });
+      addTextAfter(blockId);
     }
-  };
-
-  const renderSlot = (blockId: string, block: EquationBlock, node: MathNode, slotKey: string, slot: MathSlot) => {
-    if (previewMode) {
-      return <span className="math-preview-slot">{slot.text || <span className="math-empty-slot">□</span>}</span>;
-    }
-    return (
-      <span
-        ref={(element) => {
-          slotRefs.current[slot.id] = element;
-        }}
-        contentEditable
-        suppressContentEditableWarning
-        spellCheck={false}
-        onInput={(event) => {
-          const text = event.currentTarget.textContent ?? "";
-          dispatch({ type: "edit", update: (current) => setSlotText(current, blockId, node.id, slotKey, text) });
-        }}
-        onFocus={() => {
-          activeEditorRef.current = { type: "slot", blockId, nodeId: node.id, slotKey, slotId: slot.id };
-        }}
-        onKeyDown={(event) => handleSlotKeyDown(event, blockId, block, node, slot, slotKey)}
-        className="math-edit-slot"
-        aria-label={slotKey}
-      >
-        {slot.text}
-      </span>
-    );
-  };
-
-  const renderNode = (block: EquationBlock, node: MathNode) => {
-    let expression;
-    if (node.type === "atom") {
-      expression = renderSlot(block.id, block, node, "value", node.value);
-    } else if (node.type === "fraction") {
-      expression = (
-        <span className="math-fraction">
-          {renderSlot(block.id, block, node, "numerator", node.numerator)}
-          <span className="math-fraction-rule" />
-          {renderSlot(block.id, block, node, "denominator", node.denominator)}
-        </span>
-      );
-    } else if (node.type === "derivative") {
-      expression = (
-        <span className="math-derivative">
-          <span className="math-fraction">
-            <span>d</span>
-            <span className="math-fraction-rule" />
-            <span>d{renderSlot(block.id, block, node, "variable", node.variable)}</span>
-          </span>
-          <span>(</span>
-          {renderSlot(block.id, block, node, "expression", node.expression)}
-          <span>)</span>
-        </span>
-      );
-    } else if (node.type === "vector") {
-      expression = <span className="math-vector">{renderSlot(block.id, block, node, "symbol", node.symbol)}</span>;
-    } else if (node.type === "limit") {
-      expression = (
-        <span className="math-limit">
-          <span>lim</span>
-          <sub>{renderSlot(block.id, block, node, "approach", node.approach)}</sub>
-          {renderSlot(block.id, block, node, "expression", node.expression)}
-        </span>
-      );
-    } else if (node.type === "integral") {
-      expression = (
-        <span className="math-integral">
-          <span className="math-integral-bounds">
-            <span>{renderSlot(block.id, block, node, "upperBound", node.upperBound)}</span>
-            <span>∫</span>
-            <span>{renderSlot(block.id, block, node, "lowerBound", node.lowerBound)}</span>
-          </span>
-          {renderSlot(block.id, block, node, "integrand", node.integrand)}
-          {renderSlot(block.id, block, node, "variable", node.variable)}
-        </span>
-      );
-    } else if (node.type === "power") {
-      expression = (
-        <span>
-          {renderSlot(block.id, block, node, "base", node.base)}
-          <sup>{renderSlot(block.id, block, node, "exponent", node.exponent)}</sup>
-        </span>
-      );
-    } else if (node.type === "subscript") {
-      expression = (
-        <span>
-          {renderSlot(block.id, block, node, "base", node.base)}
-          <sub>{renderSlot(block.id, block, node, "index", node.index)}</sub>
-        </span>
-      );
-    } else if (node.type === "root") {
-      expression = (
-        <span className="math-root">
-          <span>√</span>
-          <span>{renderSlot(block.id, block, node, "radicand", node.radicand)}</span>
-        </span>
-      );
-    } else {
-      expression = (
-        <span className="math-group">
-          <span>(</span>
-          {renderSlot(block.id, block, node, "expression", node.expression)}
-          <span>)</span>
-        </span>
-      );
-    }
-
-    return (
-      <span key={node.id} className="math-node">
-        {expression}
-        {!previewMode && (
-          <button
-            type="button"
-            className="math-delete-node"
-            aria-label="Delete this equation structure"
-            title="Delete this structure"
-            onClick={() => dispatch({ type: "edit", update: (current) => removeNode(current, block.id, node.id) })}
-          >
-            ×
-          </button>
-        )}
-      </span>
-    );
   };
 
   const insertMathNode = (node: MathNode) => {
@@ -561,34 +318,31 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
     }
     setPreviewMode(false);
     pendingFocusRef.current = { type: "slot", slotId: getPrimarySlotId(insertedNode) };
-    dispatch({
-      type: "edit",
-      update: (current) => {
-        if (active?.type === "slot") {
-          const equation = current.blocks.find((block) => block.id === active.blockId);
-          if (equation?.type === "equation") {
-            const activeNode = equation.nodes.find((item) => item.id === active.nodeId);
-            if (activeNode?.type === "atom" && active.slotKey === "value") {
-              return replaceNodeWith(current, active.blockId, active.nodeId, insertedNode);
-            }
-            return {
-              ...current,
-              blocks: current.blocks.map((blockItem) => {
-                if (blockItem.id !== active.blockId || blockItem.type !== "equation") return blockItem;
-                const nodes = [...blockItem.nodes];
-                const index = nodes.findIndex((item) => item.id === active.nodeId);
-                nodes.splice(index < 0 ? nodes.length : index + 1, 0, insertedNode);
-                return { ...blockItem, nodes };
-              }),
-            };
+    edit((current) => {
+      if (active?.type === "slot") {
+        const equation = current.blocks.find((block) => block.id === active.blockId);
+        if (equation?.type === "equation") {
+          const activeNode = equation.nodes.find((item) => item.id === active.nodeId);
+          if (activeNode?.type === "atom" && active.slotKey === "value") {
+            return replaceNodeWith(current, active.blockId, active.nodeId, insertedNode);
           }
+          return {
+            ...current,
+            blocks: current.blocks.map((blockItem) => {
+              if (blockItem.id !== active.blockId || blockItem.type !== "equation") return blockItem;
+              const nodes = [...blockItem.nodes];
+              const index = nodes.findIndex((item) => item.id === active.nodeId);
+              nodes.splice(index < 0 ? nodes.length : index + 1, 0, insertedNode);
+              return { ...blockItem, nodes };
+            }),
+          };
         }
-        const equationBlock = createEquationBlock([insertedNode]);
-        if (active?.type === "text") {
-          return { ...current, blocks: insertBlockAfter(current.blocks, active.blockId, equationBlock) };
-        }
-        return { ...current, blocks: [...current.blocks, equationBlock] };
-      },
+      }
+      const equationBlock = createEquationBlock([insertedNode]);
+      if (active?.type === "text") {
+        return { ...current, blocks: insertBlockAfter(current.blocks, active.blockId, equationBlock) };
+      }
+      return { ...current, blocks: [...current.blocks, equationBlock] };
     });
   };
 
@@ -596,34 +350,32 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
     const active = activeEditorRef.current;
     const blocks = createTemplateBlocks(templateId);
     if (blocks.length === 0) return;
+    setTemplatesOpen(false);
     setPreviewMode(false);
     const firstSlot = getOrderedSlots(blocks[0])[0];
     pendingFocusRef.current = firstSlot ? { type: "slot", slotId: firstSlot.slotId } : null;
-    dispatch({
-      type: "edit",
-      update: (current) => {
-        const activeBlockId = active?.blockId;
-        const blockIndex = activeBlockId ? current.blocks.findIndex((block) => block.id === activeBlockId) : -1;
-        const nextBlocks = [...current.blocks];
-        nextBlocks.splice(blockIndex >= 0 ? blockIndex + 1 : nextBlocks.length, 0, ...blocks);
-        return { ...current, blocks: nextBlocks };
-      },
+    edit((current) => {
+      const activeBlockId = active?.blockId;
+      const blockIndex = activeBlockId ? current.blocks.findIndex((block) => block.id === activeBlockId) : -1;
+      const nextBlocks = [...current.blocks];
+      nextBlocks.splice(blockIndex >= 0 ? blockIndex + 1 : nextBlocks.length, 0, ...blocks);
+      return { ...current, blocks: nextBlocks };
     });
   };
 
-  const copyEquation = async (block: EquationBlock) => {
-    const equationText = block.nodes.map(renderMathNodeAsText).join("");
+  const writeClipboard = async (text: string, done: string) => {
     try {
-      await navigator.clipboard.writeText(equationText);
-      setCopyStatus("Equation copied.");
+      await navigator.clipboard.writeText(text);
+      setCopyStatus(done);
     } catch (error) {
-      setCopyStatus(
-        `Could not copy equation: ${error instanceof Error ? error.message : "Clipboard access unavailable."}`,
-      );
+      setCopyStatus(`Could not copy: ${error instanceof Error ? error.message : "Clipboard access unavailable."}`);
     }
   };
 
-  const copyAllContent = async () => {
+  const copyEquation = (block: EquationBlock) =>
+    void writeClipboard(block.nodes.map(renderMathNodeAsText).join(""), "Equation copied.");
+
+  const copyAllContent = () => {
     const text = documentState.blocks
       .map((block) => (block.type === "text" ? block.text : block.nodes.map(renderMathNodeAsText).join("")))
       .filter(Boolean)
@@ -632,158 +384,186 @@ export const MathEditor = forwardRef<MathEditorHandle, MathEditorProps>(function
       setCopyStatus("There is nothing to copy yet.");
       return;
     }
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyStatus("All notes and equations copied.");
-    } catch (error) {
-      setCopyStatus(
-        `Could not copy notes: ${error instanceof Error ? error.message : "Clipboard access unavailable."}`,
-      );
+    void writeClipboard(text, "All notes and equations copied.");
+  };
+
+  const bindSlots = (block: EquationBlock): SlotBinding => ({
+    register: (slotId, element) => {
+      slotRefs.current[slotId] = element;
+    },
+    onText: (node, slotKey, text) => edit((current) => setSlotText(current, block.id, node.id, slotKey, text)),
+    onFocus: (node, slotKey, slotId) => {
+      activeEditorRef.current = { type: "slot", blockId: block.id, nodeId: node.id, slotKey, slotId };
+    },
+    onKeyDown: (event, node, slotKey) => handleSlotKeyDown(event, block.id, node, slotKey),
+  });
+
+  /** A press on the blank part of the sheet puts the caret on the last line. */
+  const handlePageMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (previewMode || event.target !== event.currentTarget) return;
+    event.preventDefault();
+    const last = documentState.blocks[documentState.blocks.length - 1];
+    if (!last) return;
+    if (last.type === "text") {
+      textRefs.current[last.id]?.focus();
+    } else {
+      addTextAfter(last.id);
     }
   };
 
+  const isBlank = documentState.blocks.length === 1 && documentState.blocks[0].type === "text";
+  const templatesTitle = mode === "physics" ? "Physics templates" : "Math templates";
+
+  const actions = (
+    <>
+      <button
+        type="button"
+        className="btn btn--icon btn--quiet"
+        onClick={undo}
+        disabled={!canUndo}
+        aria-label="Undo"
+        title="Undo (Ctrl+Z)"
+      >
+        <Undo2 size={18} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="btn btn--icon btn--quiet"
+        onClick={redo}
+        disabled={!canRedo}
+        aria-label="Redo"
+        title="Redo (Ctrl+Shift+Z)"
+      >
+        <Redo2 size={18} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className="btn btn--quiet nb-templates-toggle"
+        disabled={previewMode}
+        onClick={() => setTemplatesOpen((open) => !open)}
+        aria-expanded={templatesOpen}
+        aria-label="Templates"
+        title={templatesTitle}
+      >
+        <SquareSigma size={18} strokeWidth={1.75} aria-hidden="true" />
+        <span className="nb-label">Templates</span>
+      </button>
+      <button
+        type="button"
+        className="btn nb-preview-toggle"
+        onClick={() => setPreviewMode((current) => !current)}
+        aria-label={previewMode ? "Edit" : "Preview"}
+        title={previewMode ? "Back to editing" : "Preview the finished page"}
+      >
+        {previewMode ? (
+          <Pencil size={18} strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <Eye size={18} strokeWidth={1.75} aria-hidden="true" />
+        )}
+        <span className="nb-label">{previewMode ? "Edit" : "Preview"}</span>
+      </button>
+    </>
+  );
+
   return (
     <div
-      className={`math-editor ${mode === "physics" ? "physics-editor" : "maths-editor"} ${previewMode ? "math-editor-preview" : ""}`}
+      className={previewMode ? "nb-editor is-preview" : "nb-editor"}
       onKeyDownCapture={(event) => {
         if (!(event.ctrlKey || event.metaKey)) return;
+        // Leave the template search field its own undo.
+        if (event.target instanceof HTMLInputElement) return;
         const key = event.key.toLowerCase();
         if (key === "z") {
           event.preventDefault();
-          dispatch({ type: event.shiftKey ? "redo" : "undo" });
+          if (event.shiftKey) redo();
+          else undo();
         } else if (key === "y") {
           event.preventDefault();
-          dispatch({ type: "redo" });
+          redo();
         }
       }}
     >
-      <div className="math-editor-controls">
-        <button
-          type="button"
-          onClick={() => dispatch({ type: "undo" })}
-          disabled={editorState.undoStack.length === 0}
-          title="Undo (Ctrl+Z)"
-        >
-          Undo
-        </button>
-        <button
-          type="button"
-          onClick={() => dispatch({ type: "redo" })}
-          disabled={editorState.redoStack.length === 0}
-          title="Redo (Ctrl+Shift+Z)"
-        >
-          Redo
-        </button>
-        <button type="button" onClick={() => void copyAllContent()}>
-          Copy all
-        </button>
-        <span className="math-editor-control-spacer" />
-        <span className="math-copy-status" role="status" aria-live="polite">
-          {copyStatus}
-        </span>
-        <button type="button" className="math-preview-toggle" onClick={() => setPreviewMode((current) => !current)}>
-          {previewMode ? "Edit equations" : "Preview"}
-        </button>
-      </div>
-      <div className={`math-template-panel ${mode === "physics" ? "physics-template-panel" : "maths-template-panel"}`}>
-        <strong>
-          {mode === "physics"
-            ? "2º Bachillerato Physics · formula templates"
-            : "2º Bachillerato Mathematics · topic templates"}
-        </strong>
-        {templateGroups.map((group) => (
-          <section key={group.topic} className="math-template-topic">
-            <h4>{group.topic}</h4>
-            <div className="math-template-grid">
-              {group.templates.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  className="math-template-button"
-                  onClick={() => insertTemplate(template.id)}
-                >
-                  <span>{template.label}</span>
-                  <small>{template.description}</small>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      <ManualToolbar
-        title={mode === "physics" ? "Physics symbols and structures" : "Math symbols and structures"}
-        actions={toolbarActions}
-        defaultCollapsed={false}
-        onAction={(action) => {
-          const token = getTokenForActionId(action.id);
-          if (token) {
-            insertAtActiveCursor(token);
-            return;
-          }
-          const node = createNodeForActionId(action.id);
-          if (node) insertMathNode(node);
-        }}
-      />
-
-      <p className="math-editor-hint">
-        {mode === "physics"
-          ? "Start from the topic formula, then substitute values with units. Keep units in every working step and check the final unit."
-          : "Use the topic groups for algebra, calculus, geometry and probability. Show your working between steps; use the structure buttons when you need formatted maths."}{" "}
-        Use arrows or Tab to move between fields; Enter advances and Shift+Enter adds a note line.
-      </p>
-
-      {documentState.blocks.map((block) => {
-        if (block.type === "text") {
-          if (previewMode)
-            return (
-              <p key={block.id} className="math-preview-text">
-                {block.text}
-              </p>
-            );
-          return (
-            <textarea
-              key={block.id}
-              ref={(element) => {
-                textRefs.current[block.id] = element;
-              }}
-              value={block.text}
-              onChange={(event) =>
-                dispatch({ type: "edit", update: (current) => updateTextBlock(current, block.id, event.target.value) })
+      <div className="nb-main">
+        {renderHeader?.({ actions, copyAll: copyAllContent })}
+        <div className="nb-strip" inert={previewMode}>
+          <ManualToolbar
+            title={mode === "physics" ? "Physics symbols and structures" : "Math structures"}
+            actions={toolbarActions}
+            onAction={(action) => {
+              const token = getTokenForActionId(action.id);
+              if (token) {
+                insertAtActiveCursor(token);
+                return;
               }
-              onFocus={() => {
-                activeEditorRef.current = { type: "text", blockId: block.id };
-              }}
-              onKeyDown={(event) => handleTextBlockKeyDown(event, block)}
-              placeholder={
-                mode === "physics"
-                  ? "Write the known values, units, diagram notes, and working for the problem..."
-                  : "Write the question, define variables, and show your working..."
+              const node = createNodeForActionId(action.id);
+              if (node) insertMathNode(node);
+            }}
+          />
+        </div>
+        <div className="nb-desk">
+          <div className="page" onMouseDown={handlePageMouseDown}>
+            {documentState.blocks.map((block, index) => {
+              if (block.type === "text") {
+                if (previewMode)
+                  return (
+                    <div key={block.id} className="page-line">
+                      {/* The trailing space keeps a final empty line, as the textarea does. */}
+                      <p className="page-text">{`${block.text}\u200b`}</p>
+                    </div>
+                  );
+                return (
+                  <div key={block.id} className="page-line">
+                    <textarea
+                      ref={(element) => {
+                        textRefs.current[block.id] = element;
+                      }}
+                      value={block.text}
+                      onChange={(event) => edit((current) => updateTextBlock(current, block.id, event.target.value))}
+                      onFocus={() => {
+                        activeEditorRef.current = { type: "text", blockId: block.id };
+                      }}
+                      onKeyDown={(event) => handleTextBlockKeyDown(event, block)}
+                      aria-label={`Note ${index + 1}`}
+                      placeholder={isBlank ? "Write your notes, or start from a template" : undefined}
+                      className="page-text"
+                      rows={1}
+                    />
+                  </div>
+                );
               }
-              className="math-editor-text"
-            />
-          );
-        }
 
-        return (
-          <div key={block.id} className="math-equation-block">
-            {!previewMode && (
-              <button
-                type="button"
-                className="math-delete-equation"
-                aria-label="Delete equation"
-                title="Delete equation"
-                onClick={() => dispatch({ type: "edit", update: (current) => removeBlock(current, block.id) })}
-              >
-                ×
-              </button>
-            )}
-            <button type="button" className="math-copy-equation" onClick={() => void copyEquation(block)}>
-              Copy
-            </button>
-            <div className="math-equation-expression">{block.nodes.map((node) => renderNode(block, node))}</div>
+              return (
+                <EquationBlockView
+                  key={block.id}
+                  block={block}
+                  preview={previewMode}
+                  binding={bindSlots(block)}
+                  onCopy={() => copyEquation(block)}
+                  onDelete={() => edit((current) => removeBlock(current, block.id))}
+                  onRemoveNode={(node) => edit((current) => removeNode(current, block.id, node.id))}
+                />
+              );
+            })}
           </div>
-        );
-      })}
+          <p className="nb-hint">
+            {mode === "physics"
+              ? "Keep units in every step. Tab or arrows move between fields, Enter advances, Shift+Enter adds a note line."
+              : "Tab or arrows move between fields, Enter advances, Shift+Enter adds a note line."}
+          </p>
+          {footer}
+        </div>
+        <p className="nb-status" role="status" aria-live="polite">
+          {copyStatus}
+        </p>
+      </div>
+      <TemplatePanel
+        title={templatesTitle}
+        templates={templates}
+        open={templatesOpen}
+        onClose={() => setTemplatesOpen(false)}
+        onInsert={insertTemplate}
+        disabled={previewMode}
+      />
     </div>
   );
 });

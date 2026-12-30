@@ -92,7 +92,7 @@
   width: 100%;
   min-height: 36px;
   padding: 6px 10px;
-  border: 1px solid var(--desk-line);
+  border: 1px solid var(--control-line);
   border-radius: var(--radius-control);
   background: var(--page);
   color: var(--ink);
@@ -213,9 +213,15 @@ textarea.input {
   background: var(--danger-wash);
 }
 
-/* Highlighter stroke behind text: the only "you are here" treatment. */
+/*
+ * Highlighter stroke behind text: the only "you are here" treatment. The uneven
+ * corners and the darker ends, where a pen rests, keep it from reading as a badge.
+ */
 .marked {
-  background: linear-gradient(transparent 12%, var(--marker) 12% 88%, transparent 88%);
+  padding: 1px 6px 2px;
+  border-radius: 2px 9px 3px 7px / 7px 3px 8px 3px;
+  background: linear-gradient(100deg, #ffd92e 0, var(--marker) 7px calc(100% - 9px), #ffdc3c 100%);
+  box-decoration-break: clone;
   color: var(--ink);
 }
 

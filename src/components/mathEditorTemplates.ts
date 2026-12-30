@@ -13,6 +13,23 @@ import {
   type EquationBlock,
   type MathNode,
 } from "./MathAST";
+import {
+  bmatrix,
+  frac,
+  mi,
+  mn,
+  mo,
+  mu,
+  paren,
+  row,
+  sqrt,
+  sub,
+  subsup,
+  sup,
+  under,
+  vmatrix,
+  type Formula,
+} from "./editor/formula";
 import type { ManualAction } from "./ManualToolbar";
 
 export interface EquationTemplate {
@@ -20,6 +37,8 @@ export interface EquationTemplate {
   label: string;
   description: string;
   topic: string;
+  /** Typeset preview shown in the template list. */
+  formula: Formula;
 }
 
 export const BASE_MATH_ACTIONS: ManualAction[] = [
@@ -35,48 +54,401 @@ export const BASE_MATH_ACTIONS: ManualAction[] = [
 ];
 
 export const MATH_TEMPLATES: EquationTemplate[] = [
-  { id: "quadratic", topic: "Algebra", label: "Quadratic equation", description: "ax² + bx + c = 0" },
-  { id: "quadratic-formula", topic: "Algebra", label: "Quadratic formula", description: "Solve ax² + bx + c = 0" },
-  { id: "matrix-2x2", topic: "Algebra", label: "2×2 matrix", description: "A = [a  b; c  d]" },
-  { id: "determinant-2x2", topic: "Algebra", label: "2×2 determinant", description: "|a  b; c  d|" },
-  { id: "determinant-3x3", topic: "Algebra", label: "3×3 determinant", description: "Sarrus / cofactor layout" },
-  { id: "matrix-inverse", topic: "Algebra", label: "2×2 inverse", description: "A⁻¹ = (1/det A) adj(A)" },
-  { id: "system", topic: "Algebra", label: "Linear system", description: "Two equations in x and y" },
-  { id: "limit", topic: "Calculus", label: "Limit", description: "lim x→a f(x)" },
-  { id: "derivative", topic: "Calculus", label: "Derivative", description: "d/dx f(x)" },
-  { id: "integral", topic: "Calculus", label: "Definite integral", description: "∫ from a to b" },
-  { id: "tangent", topic: "Calculus", label: "Tangent line", description: "y − f(a) = f′(a)(x − a)" },
-  { id: "function", topic: "Functions", label: "Quadratic function", description: "f(x) = ax² + bx + c" },
-  { id: "trig-identity", topic: "Trigonometry", label: "Trig identity", description: "sin²θ + cos²θ = 1" },
-  { id: "line-3d", topic: "Analytic geometry", label: "Line in 3D", description: "Point + direction vector" },
-  { id: "plane-3d", topic: "Analytic geometry", label: "Plane in 3D", description: "Ax + By + Cz + D = 0" },
-  { id: "bayes", topic: "Probability", label: "Bayes' theorem", description: "P(A|B) = P(B|A)P(A)/P(B)" },
-  { id: "normal", topic: "Probability", label: "Normal distribution", description: "Standardise with z = (x − μ)/σ" },
-  { id: "binomial", topic: "Probability", label: "Binomial probability", description: "P(X = k) = C(n,k)pᵏ(1−p)ⁿ⁻ᵏ" },
+  {
+    id: "quadratic",
+    topic: "Algebra",
+    label: "Quadratic equation",
+    description: "ax² + bx + c = 0",
+    formula: row(mi("a"), sup(mi("x"), mn("2")), mo("+"), mi("b"), mi("x"), mo("+"), mi("c"), mo("="), mn("0")),
+  },
+  {
+    id: "quadratic-formula",
+    topic: "Algebra",
+    label: "Quadratic formula",
+    description: "Solve ax² + bx + c = 0",
+    formula: row(
+      mi("x"),
+      mo("="),
+      frac(
+        row(mo("−"), mi("b"), mo("±"), sqrt(sup(mi("b"), mn("2")), mo("−"), mn("4"), mi("a"), mi("c"))),
+        row(mn("2"), mi("a")),
+      ),
+    ),
+  },
+  {
+    id: "matrix-2x2",
+    topic: "Algebra",
+    label: "2×2 matrix",
+    description: "A = [a  b; c  d]",
+    formula: row(
+      mi("A"),
+      mo("="),
+      bmatrix([
+        [mi("a"), mi("b")],
+        [mi("c"), mi("d")],
+      ]),
+    ),
+  },
+  {
+    id: "determinant-2x2",
+    topic: "Algebra",
+    label: "2×2 determinant",
+    description: "|a  b; c  d|",
+    formula: row(
+      vmatrix([
+        [mi("a"), mi("b")],
+        [mi("c"), mi("d")],
+      ]),
+      mo("="),
+      mi("a"),
+      mi("d"),
+      mo("−"),
+      mi("b"),
+      mi("c"),
+    ),
+  },
+  {
+    id: "determinant-3x3",
+    topic: "Algebra",
+    label: "3×3 determinant",
+    description: "Sarrus / cofactor layout",
+    formula: vmatrix([
+      [mi("a"), mi("b"), mi("c")],
+      [mi("d"), mi("e"), mi("f")],
+      [mi("g"), mi("h"), mi("i")],
+    ]),
+  },
+  {
+    id: "matrix-inverse",
+    topic: "Algebra",
+    label: "2×2 inverse",
+    description: "A⁻¹ = (1/det A) adj(A)",
+    formula: row(
+      sup(mi("A"), row(mo("−"), mn("1"))),
+      mo("="),
+      frac(mn("1"), row(mi("a"), mi("d"), mo("−"), mi("b"), mi("c"))),
+      bmatrix([
+        [mi("d"), row(mo("−"), mi("b"))],
+        [row(mo("−"), mi("c")), mi("a")],
+      ]),
+    ),
+  },
+  {
+    id: "system",
+    topic: "Algebra",
+    label: "Linear system",
+    description: "Two equations in x and y",
+    formula: row(mo("{", { stretchy: "true" }), {
+      tag: "mtable",
+      attrs: { columnalign: "left" },
+      children: [
+        [mi("a"), mi("x"), mo("+"), mi("b"), mi("y"), mo("="), mi("c")],
+        [mi("d"), mi("x"), mo("+"), mi("e"), mi("y"), mo("="), mi("f")],
+      ].map((cells) => ({ tag: "mtr", children: [{ tag: "mtd", children: cells }] })),
+    }),
+  },
+  {
+    id: "limit",
+    topic: "Calculus",
+    label: "Limit",
+    description: "lim x→a f(x)",
+    formula: row(under(mu("lim"), row(mi("x"), mo("→"), mi("a"))), mi("f"), paren(mi("x"))),
+  },
+  {
+    id: "derivative",
+    topic: "Calculus",
+    label: "Derivative",
+    description: "d/dx f(x)",
+    formula: row(frac(mu("d"), row(mu("d"), mi("x"))), mi("f"), paren(mi("x"))),
+  },
+  {
+    id: "integral",
+    topic: "Calculus",
+    label: "Definite integral",
+    description: "∫ from a to b",
+    formula: row(subsup(mo("∫", { largeop: "true" }), mi("a"), mi("b")), mi("f"), paren(mi("x")), mu("d"), mi("x")),
+  },
+  {
+    id: "tangent",
+    topic: "Calculus",
+    label: "Tangent line",
+    description: "y − f(a) = f′(a)(x − a)",
+    formula: row(
+      mi("y"),
+      mo("−"),
+      mi("f"),
+      paren(mi("a")),
+      mo("="),
+      sup(mi("f"), mo("′")),
+      paren(mi("a")),
+      paren(mi("x"), mo("−"), mi("a")),
+    ),
+  },
+  {
+    id: "function",
+    topic: "Functions",
+    label: "Quadratic function",
+    description: "f(x) = ax² + bx + c",
+    formula: row(
+      mi("f"),
+      paren(mi("x")),
+      mo("="),
+      mi("a"),
+      sup(mi("x"), mn("2")),
+      mo("+"),
+      mi("b"),
+      mi("x"),
+      mo("+"),
+      mi("c"),
+    ),
+  },
+  {
+    id: "trig-identity",
+    topic: "Trigonometry",
+    label: "Trig identity",
+    description: "sin²θ + cos²θ = 1",
+    formula: row(sup(mu("sin"), mn("2")), mi("θ"), mo("+"), sup(mu("cos"), mn("2")), mi("θ"), mo("="), mn("1")),
+  },
+  {
+    id: "line-3d",
+    topic: "Analytic geometry",
+    label: "Line in 3D",
+    description: "Point + direction vector",
+    formula: row(
+      paren(mi("x"), mo(","), mi("y"), mo(","), mi("z")),
+      mo("="),
+      paren(sub(mi("x"), mn("0")), mo(","), sub(mi("y"), mn("0")), mo(","), sub(mi("z"), mn("0"))),
+      mo("+"),
+      mi("t"),
+      paren(mi("a"), mo(","), mi("b"), mo(","), mi("c")),
+    ),
+  },
+  {
+    id: "plane-3d",
+    topic: "Analytic geometry",
+    label: "Plane in 3D",
+    description: "Ax + By + Cz + D = 0",
+    formula: row(
+      mi("A"),
+      mi("x"),
+      mo("+"),
+      mi("B"),
+      mi("y"),
+      mo("+"),
+      mi("C"),
+      mi("z"),
+      mo("+"),
+      mi("D"),
+      mo("="),
+      mn("0"),
+    ),
+  },
+  {
+    id: "bayes",
+    topic: "Probability",
+    label: "Bayes' theorem",
+    description: "P(A|B) = P(B|A)P(A)/P(B)",
+    formula: row(
+      mi("P"),
+      paren(mi("A"), mo("|"), mi("B")),
+      mo("="),
+      frac(row(mi("P"), paren(mi("B"), mo("|"), mi("A")), mi("P"), paren(mi("A"))), row(mi("P"), paren(mi("B")))),
+    ),
+  },
+  {
+    id: "normal",
+    topic: "Probability",
+    label: "Normal distribution",
+    description: "Standardise with z = (x − μ)/σ",
+    formula: row(mi("z"), mo("="), frac(row(mi("x"), mo("−"), mi("μ")), mi("σ"))),
+  },
+  {
+    id: "binomial",
+    topic: "Probability",
+    label: "Binomial probability",
+    description: "P(X = k) = C(n,k)pᵏ(1−p)ⁿ⁻ᵏ",
+    formula: row(
+      mi("P"),
+      paren(mi("X"), mo("="), mi("k")),
+      mo("="),
+      mi("C"),
+      paren(mi("n"), mo(","), mi("k")),
+      sup(mi("p"), mi("k")),
+      sup(paren(mn("1"), mo("−"), mi("p")), row(mi("n"), mo("−"), mi("k"))),
+    ),
+  },
 ];
 
 export const PHYSICS_TEMPLATES: EquationTemplate[] = [
-  { id: "suvat", topic: "Mechanics", label: "SUVAT equations", description: "Constant-acceleration motion" },
-  { id: "newton", topic: "Mechanics", label: "Newton's 2nd law", description: "F = ma" },
-  { id: "weight", topic: "Mechanics", label: "Weight", description: "W = mg" },
-  { id: "momentum", topic: "Mechanics", label: "Momentum", description: "p = mv" },
-  { id: "kinetic-energy", topic: "Mechanics", label: "Kinetic energy", description: "Eₖ = ½mv²" },
-  { id: "work", topic: "Mechanics", label: "Work", description: "W = Fs cos θ" },
-  { id: "circular-motion", topic: "Mechanics", label: "Circular motion", description: "aᶜ = v²/r" },
-  { id: "gravitation", topic: "Fields", label: "Gravitational force", description: "F = Gm₁m₂/r²" },
-  { id: "electric-field", topic: "Fields", label: "Electric field", description: "E = F/q" },
-  { id: "coulomb", topic: "Fields", label: "Coulomb's law", description: "F = kq₁q₂/r²" },
-  { id: "electric-potential", topic: "Fields", label: "Electric potential", description: "V = Eₚ/q" },
-  { id: "magnetic-force", topic: "Electromagnetism", label: "Magnetic force", description: "F = BIL sin θ" },
-  { id: "faraday", topic: "Electromagnetism", label: "Faraday's law", description: "ε = −N ΔΦ/Δt" },
-  { id: "ohm", topic: "Circuits", label: "Ohm's law", description: "V = IR" },
-  { id: "electric-power", topic: "Circuits", label: "Electric power", description: "P = VI" },
-  { id: "wave-speed", topic: "Waves", label: "Wave speed", description: "v = fλ" },
-  { id: "photon-energy", topic: "Modern physics", label: "Photon energy", description: "E = hf" },
-  { id: "de-broglie", topic: "Modern physics", label: "de Broglie wavelength", description: "λ = h/p" },
-  { id: "thin-lens", topic: "Waves and optics", label: "Thin lens", description: "1/f = 1/do + 1/di" },
-  { id: "snell", topic: "Waves and optics", label: "Snell's law", description: "n₁ sin θ₁ = n₂ sin θ₂" },
-  { id: "photoelectric", topic: "Modern physics", label: "Photoelectric effect", description: "hf = W₀ + Eₖ,max" },
+  {
+    id: "suvat",
+    topic: "Mechanics",
+    label: "SUVAT equations",
+    description: "Constant-acceleration motion",
+    formula: row(mi("v"), mo("="), mi("u"), mo("+"), mi("a"), mi("t")),
+  },
+  {
+    id: "newton",
+    topic: "Mechanics",
+    label: "Newton's 2nd law",
+    description: "F = ma",
+    formula: row(mi("F"), mo("="), mi("m"), mi("a")),
+  },
+  {
+    id: "weight",
+    topic: "Mechanics",
+    label: "Weight",
+    description: "W = mg",
+    formula: row(mi("W"), mo("="), mi("m"), mi("g")),
+  },
+  {
+    id: "momentum",
+    topic: "Mechanics",
+    label: "Momentum",
+    description: "p = mv",
+    formula: row(mi("p"), mo("="), mi("m"), mi("v")),
+  },
+  {
+    id: "kinetic-energy",
+    topic: "Mechanics",
+    label: "Kinetic energy",
+    description: "Eₖ = ½mv²",
+    formula: row(sub(mi("E"), mu("k")), mo("="), frac(mn("1"), mn("2")), mi("m"), sup(mi("v"), mn("2"))),
+  },
+  {
+    id: "work",
+    topic: "Mechanics",
+    label: "Work",
+    description: "W = Fs cos θ",
+    formula: row(mi("W"), mo("="), mi("F"), mi("s"), mu("cos"), mi("θ")),
+  },
+  {
+    id: "circular-motion",
+    topic: "Mechanics",
+    label: "Circular motion",
+    description: "aᶜ = v²/r",
+    formula: row(sub(mi("a"), mu("c")), mo("="), frac(sup(mi("v"), mn("2")), mi("r"))),
+  },
+  {
+    id: "gravitation",
+    topic: "Fields",
+    label: "Gravitational force",
+    description: "F = Gm₁m₂/r²",
+    formula: row(
+      mi("F"),
+      mo("="),
+      frac(row(mi("G"), sub(mi("m"), mn("1")), sub(mi("m"), mn("2"))), sup(mi("r"), mn("2"))),
+    ),
+  },
+  {
+    id: "electric-field",
+    topic: "Fields",
+    label: "Electric field",
+    description: "E = F/q",
+    formula: row(mi("E"), mo("="), frac(mi("F"), mi("q"))),
+  },
+  {
+    id: "coulomb",
+    topic: "Fields",
+    label: "Coulomb's law",
+    description: "F = kq₁q₂/r²",
+    formula: row(
+      mi("F"),
+      mo("="),
+      frac(row(mi("k"), sub(mi("q"), mn("1")), sub(mi("q"), mn("2"))), sup(mi("r"), mn("2"))),
+    ),
+  },
+  {
+    id: "electric-potential",
+    topic: "Fields",
+    label: "Electric potential",
+    description: "V = Eₚ/q",
+    formula: row(mi("V"), mo("="), frac(sub(mi("E"), mu("p")), mi("q"))),
+  },
+  {
+    id: "magnetic-force",
+    topic: "Electromagnetism",
+    label: "Magnetic force",
+    description: "F = BIL sin θ",
+    formula: row(mi("F"), mo("="), mi("B"), mi("I"), mi("L"), mu("sin"), mi("θ")),
+  },
+  {
+    id: "faraday",
+    topic: "Electromagnetism",
+    label: "Faraday's law",
+    description: "ε = −N ΔΦ/Δt",
+    formula: row(mi("ε"), mo("="), mo("−"), mi("N"), frac(row(mu("Δ"), mi("Φ")), row(mu("Δ"), mi("t")))),
+  },
+  {
+    id: "ohm",
+    topic: "Circuits",
+    label: "Ohm's law",
+    description: "V = IR",
+    formula: row(mi("V"), mo("="), mi("I"), mi("R")),
+  },
+  {
+    id: "electric-power",
+    topic: "Circuits",
+    label: "Electric power",
+    description: "P = VI",
+    formula: row(mi("P"), mo("="), mi("V"), mi("I")),
+  },
+  {
+    id: "wave-speed",
+    topic: "Waves",
+    label: "Wave speed",
+    description: "v = fλ",
+    formula: row(mi("v"), mo("="), mi("f"), mi("λ")),
+  },
+  {
+    id: "photon-energy",
+    topic: "Modern physics",
+    label: "Photon energy",
+    description: "E = hf",
+    formula: row(mi("E"), mo("="), mi("h"), mi("f")),
+  },
+  {
+    id: "de-broglie",
+    topic: "Modern physics",
+    label: "de Broglie wavelength",
+    description: "λ = h/p",
+    formula: row(mi("λ"), mo("="), frac(mi("h"), mi("p"))),
+  },
+  {
+    id: "thin-lens",
+    topic: "Waves and optics",
+    label: "Thin lens",
+    description: "1/f = 1/do + 1/di",
+    formula: row(
+      frac(mn("1"), mi("f")),
+      mo("="),
+      frac(mn("1"), sub(mi("d"), mu("o"))),
+      mo("+"),
+      frac(mn("1"), sub(mi("d"), mu("i"))),
+    ),
+  },
+  {
+    id: "snell",
+    topic: "Waves and optics",
+    label: "Snell's law",
+    description: "n₁ sin θ₁ = n₂ sin θ₂",
+    formula: row(
+      sub(mi("n"), mn("1")),
+      mu("sin"),
+      sub(mi("θ"), mn("1")),
+      mo("="),
+      sub(mi("n"), mn("2")),
+      mu("sin"),
+      sub(mi("θ"), mn("2")),
+    ),
+  },
+  {
+    id: "photoelectric",
+    topic: "Modern physics",
+    label: "Photoelectric effect",
+    description: "hf = W₀ + Eₖ,max",
+    formula: row(mi("h"), mi("f"), mo("="), sub(mi("W"), mn("0")), mo("+"), sub(mi("E"), mu("k,max"))),
+  },
 ];
 
 export const PHYSICS_ACTIONS: ManualAction[] = [
@@ -167,11 +539,20 @@ const NODE_FACTORIES: Record<string, () => MathNode> = {
 
 export function createNodeForActionId(actionId: string): MathNode | null {
   const factory = NODE_FACTORIES[actionId];
-  return factory ? factory() : null;
+  const node = factory ? factory() : null;
+  if (node?.type === "limit") node.approach.text = "x→0";
+  return node;
 }
 
 function equation(...parts: Array<string | MathNode>): EquationBlock {
   return createEquationBlock(parts.map((part) => (typeof part === "string" ? createAtomNode(part) : part)));
+}
+
+function fraction(numerator: string, denominator: string): MathNode {
+  const node = createFractionNode();
+  node.numerator.text = numerator;
+  node.denominator.text = denominator;
+  return node;
 }
 
 export function createTemplateBlocks(templateId: string): EquationBlock[] {
@@ -197,20 +578,20 @@ export function createTemplateBlocks(templateId: string): EquationBlock[] {
     case "trig-identity":
       return [equation("sin²θ + cos²θ = 1")];
     case "matrix-2x2":
-      return [equation("A = [a  b; c  d]")];
+      return [equation("A =", "[a b; c d]")];
     case "determinant-2x2":
-      return [equation("|A| = ad − bc")];
+      return [equation("|a b; c d|", "= ad − bc")];
     case "determinant-3x3":
       return [equation("|a b c; d e f; g h i|")];
     case "matrix-inverse":
-      return [equation("A⁻¹ = (1/(ad − bc)) [d −b; −c a]")];
+      return [equation("A⁻¹ =", fraction("1", "ad − bc"), "[d −b; −c a]")];
     case "system":
       return [equation("ax + by = c"), equation("dx + ey = f")];
     case "limit": {
       const limit = createLimitNode();
       limit.approach.text = "x→a";
       limit.expression.text = "f(x)";
-      return [equation("lim ", limit)];
+      return [equation(limit)];
     }
     case "tangent":
       return [equation("y − f(a) = f′(a)(x − a)")];
@@ -225,7 +606,7 @@ export function createTemplateBlocks(templateId: string): EquationBlock[] {
       return [equation("P(A|B) = ", formula)];
     }
     case "normal":
-      return [equation("z = (x − μ)/σ")];
+      return [equation("z =", fraction("x − μ", "σ"))];
     case "binomial":
       return [equation("P(X = k) = C(n,k)pᵏ(1 − p)ⁿ⁻ᵏ")];
     case "derivative": {
@@ -275,7 +656,7 @@ export function createTemplateBlocks(templateId: string): EquationBlock[] {
       return [equation("F = ", inverseSquare)];
     }
     case "circular-motion":
-      return [equation("aᶜ = v²/r")];
+      return [equation("aᶜ =", fraction("v²", "r"))];
     case "gravitation": {
       const inverseSquare = createFractionNode();
       inverseSquare.numerator.text = "Gm₁m₂";
@@ -283,19 +664,19 @@ export function createTemplateBlocks(templateId: string): EquationBlock[] {
       return [equation("F = ", inverseSquare)];
     }
     case "electric-field":
-      return [equation("E = F/q")];
+      return [equation("E =", fraction("F", "q"))];
     case "electric-potential":
-      return [equation("V = Eₚ/q")];
+      return [equation("V =", fraction("Eₚ", "q"))];
     case "magnetic-force":
       return [equation("F = BIL sin θ")];
     case "faraday":
-      return [equation("ε = −N ΔΦ/Δt")];
+      return [equation("ε = −N", fraction("ΔΦ", "Δt"))];
     case "photon-energy":
       return [equation("E = hf")];
     case "de-broglie":
-      return [equation("λ = h/p")];
+      return [equation("λ =", fraction("h", "p"))];
     case "thin-lens":
-      return [equation("1/f = 1/dₒ + 1/dᵢ")];
+      return [equation(fraction("1", "f"), "=", fraction("1", "dₒ"), "+", fraction("1", "dᵢ"))];
     case "snell":
       return [equation("n₁ sin θ₁ = n₂ sin θ₂")];
     case "photoelectric":

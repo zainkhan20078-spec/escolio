@@ -1,5 +1,17 @@
-import { useMemo, useRef } from "react";
-import { getNotebookSubjects, type FeatureToggles, type Notebook, type NotebookSubject } from "../storage/db";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  Copy,
+  Ellipsis,
+  FileUp,
+  Archive,
+  ArchiveRestore,
+  CircleHelp,
+  PencilLine,
+  Plus,
+  SpellCheck,
+  Trash2,
+} from "lucide-react";
+import { getNotebookSubjects, type Notebook, type NotebookSubject } from "../storage/db";
 import type { NotebookModuleContent } from "../notebook/notebookOps";
 import { ContextualMiniPopup } from "./ContextualMiniPopup";
 import { AIChat } from "./AIChat";
@@ -8,6 +20,8 @@ import { FileDropZone } from "./FileDropZone";
 import { ManualToolbar, type ManualAction } from "./ManualToolbar";
 import { applyTextMacroOnSpace } from "./MacroEngine";
 import { MathEditor, type MathEditorHandle } from "./MathEditor";
+import { Drawer } from "./editor/Drawer";
+import { useDismiss } from "./editor/useDismiss";
 
 export type { NotebookModuleContent };
 
@@ -28,18 +42,22 @@ interface NotebookViewProps {
   onDeleteArchivedSubject: (subject: NotebookSubject) => void;
 }
 
-interface ModuleConfig {
-  key: keyof FeatureToggles;
-  label: string;
-  placeholder: string;
-}
-
-const MODULES: ModuleConfig[] = [
-  { key: "math", label: "Math Editor", placeholder: "Math notes placeholder (Phase 1)." },
-  { key: "physics", label: "Physics Editor", placeholder: "Physics notes placeholder (Phase 1)." },
-  { key: "lengua", label: "Lengua Editor", placeholder: "Lengua notes placeholder (Phase 1)." },
-  { key: "aiChat", label: "AI Chat", placeholder: "AI chat context placeholder (Phase 1)." },
+const LENGUA_ACTIONS: ManualAction[] = [
+  { id: "lengua-a", label: "á", icon: "á" },
+  { id: "lengua-e", label: "é", icon: "é" },
+  { id: "lengua-n", label: "ñ", icon: "ñ" },
+  { id: "lengua-preg", label: "¿", icon: "¿" },
+  { id: "lengua-excl", label: "¡", icon: "¡" },
 ];
+
+type Tool = "import" | "archived" | "practice" | "shortcuts";
+
+const TOOL_TITLES: Record<Tool, string> = {
+  import: "Import study material",
+  archived: "Archived subjects",
+  practice: "Practice tools",
+  shortcuts: "Shortcuts and quick insert",
+};
 
 export function NotebookView({
   notebook,
@@ -59,37 +77,31 @@ export function NotebookView({
   const physicsEditorRef = useRef<MathEditorHandle>(null);
   const lenguaTextAreaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const lenguaToolbarActions: ManualAction[] = useMemo(
-    () => [
-      { id: "lengua-a", label: "á", icon: "a~" },
-      { id: "lengua-e", label: "é", icon: "e~" },
-      { id: "lengua-n", label: "ñ", icon: "n~" },
-      { id: "lengua-preg", label: "¿", icon: "?" },
-      { id: "lengua-excl", label: "¡", icon: "!" },
-    ],
-    [],
-  );
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
+  const menuRef = useRef<HTMLDetailsElement>(null);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const closeTool = useCallback(() => {
+    setTool(null);
+    menuRef.current?.querySelector("summary")?.focus();
+  }, []);
+  useDismiss(menuOpen, menuRef, closeMenu);
+
+  const subjects = useMemo(() => (notebook ? getNotebookSubjects(notebook) : []), [notebook]);
 
   if (!notebook) {
     return (
-      <section className="px-4 py-8 sm:px-6">
-        <p className="text-lg text-slate-300">Create a notebook to start working.</p>
+      <section className="notebook">
+        <div className="nb-empty">
+          <p>Create a notebook to start working.</p>
+        </div>
       </section>
     );
   }
 
-  const enabledModules = MODULES.filter((module) =>
-    getNotebookSubjects(notebook).some(
-      (subject) => subject.kind === module.key && (!activeModule || subject.id === activeModule),
-    ),
-  );
-  const customSubjects = getNotebookSubjects(notebook).filter(
-    (subject) => subject.kind === "custom" && (!activeModule || subject.id === activeModule),
-  );
-  const currentSubject =
-    getNotebookSubjects(notebook).find((subject) => subject.id === activeModule) ??
-    notebook.archivedSubjects?.find((subject) => subject.id === activeModule) ??
-    null;
+  const subject = subjects.find((item) => item.id === activeModule) ?? subjects[0] ?? null;
+  const archived = notebook.archivedSubjects ?? [];
 
   const insertIntoTextarea = (feature: "lengua", token: string) => {
     const targetRef = lenguaTextAreaRef.current;
@@ -168,160 +180,159 @@ export function NotebookView({
     });
   };
 
-  return (
-    <section className="flex flex-1 flex-col gap-5 py-5">
-      <header className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-white">{notebook.name}</h2>
+  const copyPlainText = async (text: string) => {
+    if (!text.trim()) {
+      setCopyStatus("There is nothing to copy yet.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("Notes copied.");
+    } catch (error) {
+      setCopyStatus(`Could not copy: ${error instanceof Error ? error.message : "Clipboard access unavailable."}`);
+    }
+  };
+
+  const menuItem = (icon: ReactNode, label: string, run: () => void, danger = false) => (
+    <button
+      type="button"
+      className={danger ? "menu-item menu-item--danger" : "menu-item"}
+      onClick={() => {
+        setMenuOpen(false);
+        run();
+      }}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+  const icon = { size: 18, strokeWidth: 1.75, "aria-hidden": true } as const;
+
+  const renderHeader = (parts: { actions?: ReactNode; copyAll?: () => void }) => (
+    <header className="nb-header">
+      <div className="nb-title">
+        <p>{notebook.name}</p>
+        <h2>{subject ? subject.name : "No subjects yet"}</h2>
+      </div>
+      <div className="nb-actions">
+        {parts.actions}
+        <details
+          ref={menuRef}
+          className="menu"
+          open={menuOpen}
+          onToggle={(event) => setMenuOpen(event.currentTarget.open)}
+        >
+          <summary aria-label="More actions" title="More actions">
+            <Ellipsis {...icon} />
+          </summary>
+          <div className="menu-panel">
+            {parts.copyAll && menuItem(<Copy {...icon} />, "Copy all", parts.copyAll)}
+            {menuItem(<Plus {...icon} />, "Add subject", onAddSubject)}
+            {subject && menuItem(<PencilLine {...icon} />, "Rename subject", () => onRenameSubject(subject))}
+            {subject && menuItem(<Archive {...icon} />, "Archive subject", () => onArchiveSubject(subject), true)}
+            <hr />
+            {menuItem(<FileUp {...icon} />, "Import study material", () => setTool("import"))}
+            {archived.length > 0 &&
+              menuItem(<ArchiveRestore {...icon} />, "Archived subjects", () => setTool("archived"))}
+            {menuItem(<SpellCheck {...icon} />, "Practice tools", () => setTool("practice"))}
+            {menuItem(<CircleHelp {...icon} />, "Shortcuts and quick insert", () => setTool("shortcuts"))}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500"
-              onClick={onAddSubject}
-            >
-              + Subject
-            </button>
-            {currentSubject && (
-              <>
-                <button
-                  type="button"
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500"
-                  onClick={() => onRenameSubject(currentSubject)}
-                >
-                  Rename
-                </button>
-                <button
-                  type="button"
-                  className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs text-rose-700 hover:bg-rose-50"
-                  onClick={() => onArchiveSubject(currentSubject)}
-                >
-                  Archive
-                </button>
-              </>
+        </details>
+      </div>
+    </header>
+  );
+
+  const renderPlainPage = (kind: "lengua" | "custom", id: string, name: string) => {
+    const isLengua = kind === "lengua";
+    return (
+      <div className="nb-editor">
+        <div className="nb-main">
+          {renderHeader({ copyAll: () => void copyPlainText(content[id] ?? "") })}
+          {isLengua && (
+            <ManualToolbar
+              title="Spanish characters"
+              actions={LENGUA_ACTIONS}
+              onAction={(action) => insertIntoTextarea("lengua", action.label)}
+            />
+          )}
+          <div className="nb-desk">
+            <div className="page">
+              <label htmlFor={`subject-${id}`} className="sr-only">
+                {name}
+              </label>
+              <div className="page-line page-line--fill">
+                <textarea
+                  id={`subject-${id}`}
+                  ref={isLengua ? lenguaTextAreaRef : undefined}
+                  className="page-text page-text--fill"
+                  value={content[id] ?? ""}
+                  onChange={(event) => onChange(id, event.target.value)}
+                  placeholder="Write your notes"
+                  {...(isLengua
+                    ? {
+                        onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) =>
+                          handleTextMacroKeyDown(event, "lengua", "lengua"),
+                        lang: "es-ES",
+                        autoComplete: "off",
+                        autoCorrect: "off",
+                        autoCapitalize: "off",
+                        spellCheck: true,
+                      }
+                    : {})}
+                />
+              </div>
+            </div>
+            {isLengua && (
+              <p className="nb-hint">
+                Type <kbd>\a</kbd>, <kbd>\e</kbd> or <kbd>\n</kbd> and press Space for á, é and ñ.
+              </p>
             )}
-            <ContextualMiniPopup features={notebook.featureToggles} onInsert={handleContextualInsert} />
+          </div>
+          <p className="nb-status" role="status" aria-live="polite">
+            {copyStatus}
+          </p>
+        </div>
+      </div>
+    );
+  };
+
+  const renderSubject = () => {
+    if (!subject) {
+      return (
+        <div className="nb-editor">
+          <div className="nb-main">
+            {renderHeader({})}
+            <div className="nb-empty">
+              <p>Add a subject to get a page to write on.</p>
+              <button type="button" className="btn btn--primary" onClick={onAddSubject}>
+                Add subject
+              </button>
+            </div>
           </div>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-slate-300">
-          {activeModule
-            ? "Your notes are saved automatically on this device."
-            : "Choose a subject below and start typing. Your notes are saved automatically on this device."}
-        </p>
-        {!activeModule && (
-          <ol className="mt-4 grid gap-2 text-sm text-slate-300 sm:grid-cols-3">
-            <li className="flex items-start gap-2">
-              <span className="font-semibold text-indigo-300">1.</span>
-              <span>Pick a subject editor.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="font-semibold text-indigo-300">2.</span>
-              <span>Type or paste your notes.</span>
-            </li>
-            <li className="flex items-start gap-2">
-              <span className="font-semibold text-indigo-300">3.</span>
-              <span>Use Backup & data to keep a copy.</span>
-            </li>
-          </ol>
-        )}
-      </header>
-      {enabledModules.length === 0 ? (
-        customSubjects.length > 0 ? null : (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
-            <h3 className="font-medium text-amber-100">No subjects are turned on yet</h3>
-            <p className="mt-1 text-sm text-slate-300">
-              Add a subject from the notebook list or restore one from the archived subjects below.
-            </p>
-          </div>
-        )
-      ) : (
-        enabledModules.map((module) => {
-          if (module.key === "math") {
-            return (
-              <div
-                key={module.key}
-                className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5"
-              >
-                <label htmlFor="math-editor" className="block text-base font-semibold text-slate-100">
-                  {module.label}
-                </label>
-                <MathEditor
-                  ref={mathEditorRef}
-                  value={content.math}
-                  mode="math"
-                  onChange={(nextValue: string) => onChange("math", nextValue)}
-                />
-              </div>
-            );
-          }
+      );
+    }
 
-          if (module.key === "physics") {
-            return (
-              <div
-                key={module.key}
-                className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5"
-              >
-                <h3 className="block text-base font-semibold text-slate-100">{module.label}</h3>
-                <MathEditor
-                  ref={physicsEditorRef}
-                  value={content.physics}
-                  mode="physics"
-                  onChange={(nextValue: string) => onChange("physics", nextValue)}
-                />
-              </div>
-            );
-          }
+    if (subject.kind === "math" || subject.kind === "physics") {
+      const mode = subject.kind;
+      return (
+        <MathEditor
+          key={`${notebook.id}-${mode}`}
+          ref={mode === "math" ? mathEditorRef : physicsEditorRef}
+          value={content[mode]}
+          mode={mode}
+          onChange={(nextValue: string) => onChange(mode, nextValue)}
+          renderHeader={renderHeader}
+        />
+      );
+    }
 
-          if (module.key === "lengua") {
-            return (
-              <div
-                key={module.key}
-                className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5"
-              >
-                <label htmlFor="lengua-editor" className="block text-base font-semibold text-slate-100">
-                  {module.label}
-                </label>
-                <p className="text-sm text-slate-400">
-                  Tip: type \a, \e, or \n and press Space for Spanish characters.
-                </p>
-                <ManualToolbar
-                  title="Lengua Manual Toolbar"
-                  actions={lenguaToolbarActions}
-                  onAction={(action) => {
-                    const map: Record<string, string> = {
-                      "lengua-a": "á",
-                      "lengua-e": "é",
-                      "lengua-n": "ñ",
-                      "lengua-preg": "¿",
-                      "lengua-excl": "¡",
-                    };
-                    const token = map[action.id];
-                    if (token) {
-                      insertIntoTextarea("lengua", token);
-                    }
-                  }}
-                />
-                <textarea
-                  id="lengua-editor"
-                  ref={lenguaTextAreaRef}
-                  value={content.lengua}
-                  onChange={(event) => onChange("lengua", event.target.value)}
-                  onKeyDown={(event) => handleTextMacroKeyDown(event, "lengua", "lengua")}
-                  placeholder={module.placeholder}
-                  className="h-40 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base leading-relaxed text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
-                  lang="es-ES"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  autoCapitalize="off"
-                  spellCheck
-                />
-              </div>
-            );
-          }
-
-          return (
-            <div key={String(module.key)}>
+    if (subject.kind === "aiChat") {
+      return (
+        <div className="nb-editor">
+          <div className="nb-main">
+            {renderHeader({})}
+            <div className="view nb-view">
               <AIChat
                 notebookContext={`${content.math}\n\n${content.physics}\n\n${content.lengua}`}
                 currentValue={content.aiChat}
@@ -333,109 +344,56 @@ export function NotebookView({
                 }}
               />
             </div>
-          );
-        })
-      )}
-      {customSubjects.map((subject) => (
-        <section key={subject.id} className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor={`subject-${subject.id}`} className="block text-base font-semibold text-slate-100">
-              {subject.name}
-            </label>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-200 hover:border-slate-500"
-                onClick={() => onRenameSubject(subject)}
-              >
-                Rename
-              </button>
-              <button
-                type="button"
-                className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs text-rose-700 hover:bg-rose-50"
-                onClick={() => onArchiveSubject(subject)}
-              >
-                Archive
-              </button>
-            </div>
           </div>
-          <textarea
-            id={`subject-${subject.id}`}
-            value={content[subject.id] ?? ""}
-            onChange={(event) => onChange(subject.id, event.target.value)}
-            placeholder={`Write your ${subject.name} notes here...`}
-            className="h-48 w-full rounded-xl border border-slate-700 bg-slate-950 px-4 py-3 text-base leading-relaxed text-slate-100 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
-          />
-        </section>
-      ))}
-
-      <details className="group rounded-xl border border-slate-800 bg-slate-900/40">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm text-slate-300 hover:text-white [&::-webkit-details-marker]:hidden">
-          <span>
-            <span className="font-medium text-slate-100">Import study material</span>
-            <span className="ml-2 hidden text-slate-500 sm:inline">Add text from documents and images</span>
-          </span>
-          <span className="text-xs text-slate-500 group-open:rotate-180" aria-hidden="true">
-            ⌄
-          </span>
-        </summary>
-        <div className="border-t border-slate-800 p-4">
-          <FileDropZone onTextIngested={onIngestText} />
         </div>
-      </details>
-      {notebook.archivedSubjects && notebook.archivedSubjects.length > 0 && (
-        <details className="group rounded-xl border border-slate-800 bg-slate-900/40">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm text-slate-300 hover:text-white [&::-webkit-details-marker]:hidden">
-            <span>
-              <span className="font-medium text-slate-100">Archived subjects</span>
-              <span className="ml-2 text-slate-500">{notebook.archivedSubjects.length} · notes retained</span>
-            </span>
-            <span className="text-xs text-slate-500" aria-hidden="true">
-              ⌄
-            </span>
-          </summary>
-          <div className="grid gap-2 border-t border-slate-800 p-4">
-            {notebook.archivedSubjects.map((subject) => (
-              <div
-                key={subject.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 px-3 py-2"
-              >
-                <span className="text-sm text-slate-200">{subject.name}</span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    className="text-xs text-indigo-600 hover:underline"
-                    onClick={() => onRestoreSubject(subject)}
-                  >
+      );
+    }
+
+    return subject.kind === "lengua"
+      ? renderPlainPage("lengua", "lengua", subject.name)
+      : renderPlainPage("custom", subject.id, subject.name);
+  };
+
+  return (
+    <section className="notebook">
+      {renderSubject()}
+      {tool && (
+        <Drawer title={TOOL_TITLES[tool]} onClose={closeTool}>
+          {tool === "shortcuts" && (
+            <ContextualMiniPopup
+              features={notebook.featureToggles}
+              onInsert={(token, feature) => {
+                closeTool();
+                handleContextualInsert(token, feature);
+              }}
+            />
+          )}
+          {tool === "import" && <FileDropZone onTextIngested={onIngestText} />}
+          {tool === "practice" && <DyslexiaTrainer notebook={notebook} content={content} />}
+          {tool === "archived" && (
+            <ul className="nb-archived">
+              {archived.length === 0 && <li>No archived subjects.</li>}
+              {archived.map((item) => (
+                <li key={item.id}>
+                  <span>{item.name}</span>
+                  <button type="button" className="btn" onClick={() => onRestoreSubject(item)}>
                     Restore
                   </button>
                   <button
                     type="button"
-                    className="text-xs text-rose-700 hover:underline"
-                    onClick={() => onDeleteArchivedSubject(subject)}
+                    className="btn btn--danger btn--icon"
+                    aria-label={`Delete ${item.name} permanently`}
+                    title="Delete permanently"
+                    onClick={() => onDeleteArchivedSubject(item)}
                   >
-                    Delete permanently
+                    <Trash2 {...icon} />
                   </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </details>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Drawer>
       )}
-      <details className="group rounded-xl border border-slate-800 bg-slate-900/40">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm text-slate-300 hover:text-white [&::-webkit-details-marker]:hidden">
-          <span>
-            <span className="font-medium text-slate-100">Dyslexia practice tools</span>
-            <span className="ml-2 hidden text-slate-500 sm:inline">Optional Google Docs tools</span>
-          </span>
-          <span className="text-xs text-slate-500 group-open:rotate-180" aria-hidden="true">
-            ⌄
-          </span>
-        </summary>
-        <div className="border-t border-slate-800 p-4">
-          <DyslexiaTrainer notebook={notebook} content={content} />
-        </div>
-      </details>
     </section>
   );
 }

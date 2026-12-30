@@ -22,8 +22,13 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+/* Chrome styles `body` in extension pages, so the font has to be set here, not only on :root. */
 body {
   min-width: 320px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  line-height: 1.5;
   overflow: hidden;
 }
 
@@ -99,6 +104,11 @@ svg {
 :focus-visible {
   outline: 2px solid var(--pen);
   outline-offset: 2px;
+}
+
+* {
+  scrollbar-color: var(--control-line) transparent;
+  scrollbar-width: thin;
 }
 
 ::selection {

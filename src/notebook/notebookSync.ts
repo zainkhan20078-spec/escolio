@@ -1,9 +1,5 @@
 import { translateNotebookPayloadToDocText } from "../google/astToDocs";
-import {
-  ensureMasterFolder,
-  ensureNotebookDocument,
-  replaceDocumentBody,
-} from "../google/googleDocsApi";
+import { ensureMasterFolder, ensureNotebookDocument, replaceDocumentBody } from "../google/googleDocsApi";
 import { createNotebookSnapshotWriter } from "./notebookSnapshot";
 
 export interface NotebookSyncPayload {

@@ -16,7 +16,7 @@ export function DyslexiaTrainer({ notebook, content }: DyslexiaTrainerProps) {
   const [profiles, setProfiles] = useState<ErrorProfile[]>([]);
   const [activeProfileId, setActiveProfileId] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState("Ready for local dyslexia training.");
+  const [status, setStatus] = useState("");
 
   useEffect(() => {
     const loadProfiles = async () => {
@@ -31,7 +31,7 @@ export function DyslexiaTrainer({ notebook, content }: DyslexiaTrainerProps) {
 
   const handleInject = async () => {
     if (!activeProfileId) {
-      setStatus("Select an error profile before injecting.");
+      setStatus("Choose an error profile first.");
       return;
     }
 
@@ -42,10 +42,10 @@ export function DyslexiaTrainer({ notebook, content }: DyslexiaTrainerProps) {
         content,
         profileId: activeProfileId,
       });
-      setStatus("Typos injected into current notebook Google Doc. Clean backup saved locally.");
+      setStatus("Practice mistakes added to this notebook's Google Doc. A clean copy is saved on this device.");
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown injection error";
-      setStatus(`Injection failed: ${message}`);
+      const message = error instanceof Error ? error.message : "Unknown error";
+      setStatus(`Could not add mistakes: ${message}`);
     } finally {
       setBusy(false);
     }
@@ -55,31 +55,28 @@ export function DyslexiaTrainer({ notebook, content }: DyslexiaTrainerProps) {
     try {
       setBusy(true);
       await restoreNotebookFromLatestBackup(notebook);
-      setStatus("Latest clean backup restored into Google Doc.");
+      setStatus("Clean notes restored in the Google Doc.");
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown restore error";
-      setStatus(`Restore failed: ${message}`);
+      setStatus(`Could not restore notes: ${message}`);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <section className="space-y-3 rounded-md border border-slate-700 bg-slate-900 p-4">
-      <h3 className="text-lg font-semibold text-slate-100">Dyslexia Trainer</h3>
-      <p className="text-sm text-slate-300">
-        Local-only typo engine. Protected spans prevent injection into formulas, URLs, numbers, and accented Spanish.
+    <section className="practice">
+      <p className="panel-note">
+        Add deliberate spelling mistakes to this notebook's Google Doc so you can practise spotting them. Formulas,
+        links, numbers and accented Spanish words are left alone.
       </p>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="text-sm text-slate-200" htmlFor="dyslexia-profile">
-          Error Profile
-        </label>
+      <label className="field">
+        <span>Error profile</span>
         <select
-          id="dyslexia-profile"
+          className="input"
           value={activeProfileId ?? ""}
           onChange={(event) => setActiveProfileId(Number(event.target.value))}
-          className="rounded-md border border-slate-600 bg-slate-950 px-3 py-2 text-sm text-slate-100"
         >
           {profiles.map((profile) => (
             <option key={profile.id} value={profile.id}>
@@ -87,29 +84,20 @@ export function DyslexiaTrainer({ notebook, content }: DyslexiaTrainerProps) {
             </option>
           ))}
         </select>
-      </div>
+      </label>
 
-      <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleInject()}
-          className="rounded-md bg-amber-500 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-amber-400 disabled:opacity-60"
-        >
-          Inject into Current Notebook
+      <div className="practice-actions">
+        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void handleInject()}>
+          Add practice mistakes
         </button>
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void handleRestore()}
-          className="rounded-md border border-slate-500 px-4 py-2 text-sm font-medium text-slate-100 transition hover:border-slate-300 disabled:opacity-60"
-        >
-          Restore Clean Notes
+        <button type="button" className="btn" disabled={busy} onClick={() => void handleRestore()}>
+          Restore clean notes
         </button>
       </div>
 
-      <p className="text-sm text-slate-300">{status}</p>
+      <p className="panel-note" role="status">
+        {status}
+      </p>
     </section>
   );
 }

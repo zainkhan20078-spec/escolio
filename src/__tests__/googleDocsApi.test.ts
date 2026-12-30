@@ -93,7 +93,9 @@ describe("ensureNotebookDocument", () => {
     installChromeIdentityMock();
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ id: "old-doc", trashed: true, mimeType: "application/vnd.google-apps.document" }))
+      .mockResolvedValueOnce(
+        jsonResponse({ id: "old-doc", trashed: true, mimeType: "application/vnd.google-apps.document" }),
+      )
       .mockResolvedValueOnce(jsonResponse({ id: "new-doc" }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -115,9 +117,11 @@ describe("ensureNotebookDocument", () => {
     ["not found", 404],
   ])("propagates a %s lookup failure without creating a duplicate", async (_label, status) => {
     installChromeIdentityMock();
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ error: { code: status, message: `Drive error ${status}` } }), { status }),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ error: { code: status, message: `Drive error ${status}` } }), { status }),
+      );
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
@@ -147,9 +151,9 @@ describe("ensureNotebookDocument", () => {
 
   it("rejects an existing linked file that is not a Google Doc", async () => {
     installChromeIdentityMock();
-    const fetchMock = vi.fn().mockResolvedValueOnce(
-      jsonResponse({ id: "existing-file", trashed: false, mimeType: "application/pdf" }),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ id: "existing-file", trashed: false, mimeType: "application/pdf" }));
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(

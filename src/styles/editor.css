@@ -1,1 +1,1099 @@
-/* editor styles. See docs/DESIGN.md. */
+/* The notebook editor. See docs/DESIGN.md. */
+
+/*
+ * Letters in equation fields are variables, so they are set in italic; digits and
+ * operators fall through to the upright face. This works while the student types.
+ */
+@font-face {
+  font-family: "Escolio Variables";
+  src: url("@fontsource-variable/stix-two-text/files/stix-two-text-latin-wght-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  unicode-range: U+41-5A, U+61-7A;
+}
+
+@font-face {
+  font-family: "Escolio Variables";
+  src: url("@fontsource-variable/stix-two-text/files/stix-two-text-greek-wght-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  unicode-range: U+3B1-3C9, U+3D1, U+3D5;
+}
+
+.notebook {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--desk);
+  color: var(--ink);
+  container: notebook / inline-size;
+}
+
+.nb-editor {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+/*
+ * The page column: header, strip and page share these edges. The desk reserves a
+ * scrollbar's width on both sides so that the header and the page stay in line.
+ */
+
+.nb-main {
+  --scrollbar: 12px;
+  --pad: max(var(--space-5), (100% - 960px) / 2);
+}
+
+/* The assistant uses the narrower reading column of the other views. */
+.nb-main:has(> .nb-view) {
+  --pad: max(var(--space-5), (100% - 760px) / 2);
+}
+
+.nb-header {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--pad);
+}
+
+.nb-title {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.nb-title p,
+.nb-title h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nb-title p {
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: 1.3;
+}
+
+.nb-title h2 {
+  font-family: var(--font-text);
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.nb-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.nb-actions .menu > summary {
+  width: 36px;
+  height: 36px;
+}
+
+.nb-actions .menu > summary:hover {
+  background: var(--page);
+}
+
+.nb-actions .menu-panel {
+  min-width: 232px;
+}
+
+.menu-panel hr {
+  width: 100%;
+  margin: 6px 0;
+  border: 0;
+  border-top: 1px solid var(--desk-line);
+}
+
+.nb-preview-toggle {
+  margin: 0 var(--space-1);
+}
+
+.nb-main {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* Structure strip */
+
+.strip {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  overflow-x: auto;
+  padding: 2px var(--pad) 6px;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+
+.strip::-webkit-scrollbar {
+  display: none;
+}
+
+.strip::after {
+  width: 20px;
+  flex: none;
+  content: "";
+}
+
+.strip-button {
+  display: grid;
+  min-width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-math);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.strip-button:hover {
+  background: var(--page);
+}
+
+.strip-button:focus-visible {
+  outline-offset: -2px;
+}
+
+.formula {
+  font-family: "STIX Two Math", var(--font-math);
+  font-weight: 400;
+  /* Full-size fractions: these are the only thing on their button or row. */
+  math-style: normal;
+}
+
+.formula mtd {
+  padding: 0.3em 0.4em;
+}
+
+.strip-button .formula {
+  font-size: 1.0625rem;
+}
+
+.strip-button mfrac {
+  font-size: 0.9em;
+}
+
+/* Desk and page */
+
+.nb-desk {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+  padding: var(--space-1) calc(var(--pad) - var(--scrollbar)) 0;
+  scrollbar-gutter: stable both-edges;
+}
+
+.nb-desk::-webkit-scrollbar {
+  width: var(--scrollbar);
+}
+
+.nb-desk::-webkit-scrollbar-thumb {
+  border: 3px solid var(--desk);
+  border-radius: 6px;
+  background: var(--control-line);
+}
+
+/* Preview changes the ink and nothing else: these keep their space. */
+.is-preview .nb-strip,
+.is-preview .nb-hint,
+.is-preview .nb-templates-toggle {
+  visibility: hidden;
+}
+
+.nb-preview-toggle {
+  min-width: 108px;
+}
+
+.page {
+  --rule: 72px;
+  --gutter: 96px;
+
+  position: relative;
+  display: flex;
+  width: 100%;
+  max-width: 960px;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-self: center;
+  /* Five pixels down so that the text baseline rests just above a grid line. */
+  padding: 53px var(--space-5) 43px var(--gutter);
+  border-radius: var(--radius-paper);
+  background-color: var(--page);
+  background-image:
+    linear-gradient(
+      to right,
+      transparent var(--rule),
+      var(--margin) var(--rule) calc(var(--rule) + 2px),
+      transparent calc(var(--rule) + 2px)
+    ),
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-position: 0 0;
+  background-size:
+    100% 100%,
+    var(--square) var(--square),
+    var(--square) var(--square);
+  box-shadow: var(--shadow-page);
+  cursor: text;
+}
+
+.is-preview .page {
+  cursor: auto;
+}
+
+.page-text {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: var(--square);
+  flex: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  caret-color: var(--pen);
+  font-family: var(--font-text);
+  font-size: 1.125rem;
+  line-height: var(--square);
+  overflow-wrap: break-word;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+textarea.page-text {
+  overflow: hidden;
+  field-sizing: content;
+}
+
+.page-line {
+  position: relative;
+  flex: none;
+}
+
+.page-line:last-child > .page-text {
+  min-height: 48px;
+}
+
+.page-line--fill {
+  display: flex;
+  flex: 1 0 auto;
+}
+
+.page-line--fill > textarea {
+  min-height: 240px;
+}
+
+.page-text::placeholder {
+  color: var(--ink-faint);
+}
+
+/* Focus on a line of notes shows as a pen stroke along the margin rule. */
+.page-text:focus-visible {
+  outline: 0;
+}
+
+/* A pen stroke beside the margin rule marks the line being written. */
+.page-line:focus-within::before {
+  position: absolute;
+  top: -3px;
+  bottom: 3px;
+  left: calc(var(--rule) - var(--gutter) - 1px);
+  width: 4px;
+  background: var(--pen);
+  content: "";
+}
+
+.page-line--fill:focus-within::before {
+  content: none;
+}
+
+/* Equations */
+
+.eq {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  font-family: "Escolio Variables", var(--font-math);
+  font-size: var(--text-equation);
+  line-height: 1.25;
+}
+
+.eq-row {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 0.2em;
+  padding: 6px 0;
+  cursor: auto;
+}
+
+.eq-margin {
+  position: absolute;
+  top: 50%;
+  /* Ends just left of the margin rule. */
+  right: calc(100% + var(--gutter) - var(--rule) + 4px);
+  display: flex;
+  opacity: 0;
+  transform: translateY(-50%);
+}
+
+.eq:hover .eq-margin,
+.eq:focus-within .eq-margin {
+  opacity: 1;
+}
+
+.eq-margin button,
+.eq-node-delete {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--page);
+  color: var(--ink-soft);
+}
+
+.eq-margin button {
+  width: 32px;
+  height: 32px;
+}
+
+.eq-margin button:hover,
+.eq-node-delete:hover {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+
+.eq-margin button:first-child:hover {
+  background: var(--desk);
+  color: var(--ink);
+}
+
+.eq-node {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 0.15em;
+}
+
+.eq-node-delete {
+  position: absolute;
+  z-index: 2;
+  top: -22px;
+  right: calc(50% - 12px);
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--desk-line);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.eq-node:hover > .eq-node-delete,
+.eq-node:focus-within > .eq-node-delete {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.eq-slot {
+  display: inline-block;
+  min-width: 0.6em;
+  border-bottom: 2px solid transparent;
+  border-radius: 2px;
+  color: var(--pen);
+  caret-color: var(--pen);
+  text-align: center;
+  white-space: pre-wrap;
+}
+
+.eq-slot:empty {
+  min-width: 24px;
+  height: 24px;
+  border: 1px dashed var(--control-line, var(--pen));
+  background: var(--pen-wash);
+  vertical-align: middle;
+}
+
+.eq-slot:focus {
+  border-bottom: 2px solid var(--pen);
+  outline: 0;
+  background: var(--pen-wash);
+}
+
+.is-preview .eq-slot {
+  border-bottom-color: transparent;
+  color: var(--ink);
+}
+
+.is-preview .eq-slot:empty {
+  border: 1px dashed var(--control-line);
+  background: transparent;
+}
+
+.eq-sup > .eq-slot,
+.eq-sub > .eq-slot {
+  min-width: 0.4em;
+}
+
+.eq-fixed,
+.eq-upright {
+  font-family: var(--font-math);
+  font-style: normal;
+}
+
+.eq-fraction {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0 0.1em;
+  text-align: center;
+}
+
+.eq-numerator,
+.eq-denominator {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 1px 0.25em;
+}
+
+.eq-numerator {
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.eq-numerator > .eq-slot,
+.eq-denominator > .eq-slot {
+  min-width: 24px;
+}
+
+.eq-fenced {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.eq-fenced > .eq-slot {
+  align-self: center;
+  margin: 3px 0;
+}
+
+.eq-paren {
+  width: 0.3em;
+  height: auto;
+}
+
+.eq-paren path,
+.eq-radical path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+.eq-root,
+.eq-sqrt {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: middle;
+}
+
+.eq-radical {
+  width: 0.6em;
+  height: auto;
+  flex: none;
+}
+
+.eq-radicand,
+.eq-sqrt-body {
+  padding: 1px 0.15em 0;
+  border-top: 1.5px solid var(--ink);
+}
+
+/* Source characters that are drawn another way; they return while the field is being edited. */
+.eq-hidden {
+  font-size: 0;
+}
+
+.eq-slot:focus .eq-hidden {
+  font-size: inherit;
+}
+
+.eq-slot:focus .eq-radical {
+  display: none;
+}
+
+.eq-slot:focus .eq-sqrt-body {
+  padding: 0;
+  border: 0;
+}
+
+.eq-vector {
+  position: relative;
+  display: inline-block;
+  padding-top: 0.2em;
+}
+
+.eq-vector::before {
+  position: absolute;
+  top: 3px;
+  right: 1px;
+  left: 1px;
+  border-top: 1.5px solid var(--ink);
+  content: "";
+}
+
+.eq-vector::after {
+  position: absolute;
+  top: 0.5px;
+  right: 1px;
+  width: 6px;
+  height: 6px;
+  border-top: 1.5px solid var(--ink);
+  border-right: 1.5px solid var(--ink);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.eq-limit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  margin-right: 0.1em;
+  line-height: 1.1;
+}
+
+/* Balances the approach underneath, keeping "lim" on the line of its expression. */
+.eq-limit::before {
+  height: 1.15em;
+  content: "";
+  font-size: 0.65em;
+}
+
+.eq-limit-approach {
+  font-size: 0.65em;
+}
+
+.eq-integral {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.eq-integral-sign {
+  display: inline-flex;
+  align-items: center;
+  font-size: 1.15em;
+}
+
+.eq-bounds {
+  display: flex;
+  min-width: 24px;
+  /* The lower bound comes first in reading and keyboard order, but is drawn below. */
+  flex-direction: column-reverse;
+  justify-content: space-between;
+  align-items: flex-start;
+  font-size: 0.65em;
+  line-height: 1.2;
+}
+
+.eq-scripted {
+  display: inline-flex;
+  align-items: center;
+}
+
+.eq-sup,
+.eq-sub {
+  position: relative;
+  margin-left: 1px;
+  font-size: 0.68em;
+}
+
+.eq-sup {
+  top: -0.45em;
+}
+
+.eq-sub {
+  top: 0.45em;
+}
+
+.eq-sup > .eq-slot:empty,
+.eq-sub > .eq-slot:empty,
+.eq-bounds > .eq-slot:empty,
+.eq-limit-approach > .eq-slot:empty {
+  min-width: 24px;
+  height: 20px;
+}
+
+.eq-matrix {
+  display: inline-flex;
+  padding: 2px 6px;
+  border: solid var(--ink);
+  border-width: 0 1.5px;
+}
+
+.eq-matrix--matrix {
+  position: relative;
+  border-width: 0;
+}
+
+.eq-matrix--matrix::before,
+.eq-matrix--matrix::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  border: solid var(--ink);
+  content: "";
+}
+
+.eq-matrix--matrix::before {
+  left: 0;
+  border-width: 1.5px 0 1.5px 1.5px;
+}
+
+.eq-matrix--matrix::after {
+  right: 0;
+  border-width: 1.5px 1.5px 1.5px 0;
+}
+
+.eq-matrix-grid {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  gap: 2px 0.8em;
+  padding: 0 3px;
+}
+
+.eq-matrix-grid > .eq-slot {
+  min-width: 24px;
+}
+
+/* Under the page */
+
+.nb-hint {
+  width: 100%;
+  max-width: 960px;
+  flex: none;
+  align-self: center;
+  padding: var(--space-2) 0 var(--space-3);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+}
+
+.nb-status {
+  position: absolute;
+  z-index: 5;
+  bottom: var(--space-4);
+  left: 50%;
+  width: max-content;
+  max-width: 90%;
+  padding: 6px 14px;
+  border-radius: var(--radius-control);
+  background: var(--ink);
+  color: var(--page);
+  font-size: var(--text-sm);
+  transform: translateX(-50%);
+}
+
+.nb-status:empty {
+  padding: 0;
+  background: none;
+}
+
+.nb-view {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-2) var(--space-5) var(--space-5);
+}
+
+.nb-empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+/* Panels: the template column and the drawers share one anatomy. */
+
+.nb-templates,
+.nb-drawer {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--page);
+}
+
+.panel-head {
+  display: flex;
+  min-height: 52px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.panel-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.panel-note {
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.tpl-find {
+  position: relative;
+  display: block;
+  flex: none;
+  padding: 0 var(--space-4) var(--space-2);
+}
+
+.tpl-find > svg {
+  position: absolute;
+  top: 9px;
+  left: 26px;
+  color: var(--ink-faint);
+}
+
+.tpl-find > .input {
+  padding-left: 34px;
+  border-color: var(--control-line, var(--desk-line));
+}
+
+.tpl-group h4 {
+  padding: var(--space-4) 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.tpl-group li + li {
+  border-top: 1px solid var(--desk-line);
+}
+
+.tpl-row {
+  display: grid;
+  width: 100%;
+  justify-items: start;
+  gap: 4px;
+  overflow: hidden;
+  padding: 10px var(--space-2);
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.tpl-row:hover {
+  background: var(--desk);
+}
+
+.tpl-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.tpl-row .formula {
+  font-size: 1.0625rem;
+}
+
+.tpl-row span {
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+}
+
+.tpl-none {
+  padding-top: var(--space-4);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.nb-scrim {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+  background: rgb(16 53 41 / 28%);
+}
+
+.nb-drawer,
+.nb-templates {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(320px, 100%);
+  box-shadow: var(--shadow-menu);
+}
+
+.nb-templates {
+  visibility: hidden;
+  transform: translateX(100%);
+  transition:
+    transform var(--medium) var(--ease),
+    visibility 0s var(--medium);
+}
+
+.nb-templates.is-open {
+  visibility: visible;
+  transform: none;
+  transition: transform var(--medium) var(--ease);
+}
+
+@container notebook (min-width: 1080px) {
+  .nb-templates {
+    position: static;
+    width: 288px;
+    flex: none;
+    visibility: visible;
+    border-left: 1px solid var(--desk-line);
+    box-shadow: none;
+    transform: none;
+    transition: none;
+  }
+
+  .nb-templates .panel-head {
+    min-height: 72px;
+  }
+
+  .is-preview .nb-templates {
+    opacity: 0.4;
+  }
+
+  .nb-actions .nb-templates-toggle,
+  .nb-templates-close,
+  .nb-scrim--templates {
+    display: none;
+  }
+}
+
+/* Practice tools, import and archived subjects */
+
+.practice,
+.drop {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.practice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.drop-target {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-4);
+  border: 1px dashed var(--control-line, var(--ink-faint));
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  text-align: center;
+  cursor: pointer;
+}
+
+.drop-target small {
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+}
+
+.drop-target:hover,
+.drop-target.is-over {
+  border-color: var(--pen);
+  background: var(--pen-wash);
+}
+
+.drop-target:focus-within {
+  outline: 2px solid var(--pen);
+  outline-offset: 2px;
+}
+
+.nb-archived li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--desk-line);
+  font-size: var(--text-sm);
+}
+
+.nb-archived span {
+  min-width: 0;
+  margin-right: auto;
+}
+
+/* Shortcuts and quick insert */
+
+.shortcuts h4 {
+  padding: var(--space-2) 0 var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.shortcuts .strip {
+  padding: 0 0 var(--space-3);
+}
+
+.shortcuts .strip-button:hover {
+  background: var(--desk);
+}
+
+.shortcuts dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 6px 0;
+  border-top: 1px solid var(--desk-line);
+  font-size: var(--text-xs);
+}
+
+/* Narrow: the side panel. The page runs edge to edge. */
+
+@container notebook (max-width: 759px) {
+  .nb-main {
+    --pad: var(--space-2);
+  }
+
+  .nb-header {
+    min-height: 52px;
+    gap: var(--space-2);
+    padding: 4px var(--space-1) 4px var(--space-3);
+  }
+
+  /* The top bar already names the notebook here. */
+  .nb-title p {
+    display: none;
+  }
+
+  .nb-title h2 {
+    font-size: var(--text-xl);
+    white-space: normal;
+  }
+
+  .nb-actions {
+    gap: 0;
+  }
+
+  .nb-actions .btn {
+    width: 36px;
+    padding: 0;
+  }
+
+  .nb-actions .btn--icon {
+    width: 32px;
+  }
+
+  .nb-actions .nb-templates-toggle {
+    width: auto;
+    margin-right: var(--space-1);
+    padding: 0 10px;
+    border-color: var(--control-line);
+    background: var(--page);
+  }
+
+  .nb-preview-toggle {
+    min-width: 0;
+    margin: 0;
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .nb-actions .nb-preview-toggle .nb-label {
+    display: none;
+  }
+
+  .strip {
+    padding-right: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  .nb-desk {
+    padding: 0;
+    scrollbar-gutter: auto;
+  }
+
+  .page {
+    --rule: 48px;
+    --gutter: 60px;
+
+    padding-right: var(--space-3);
+    border-radius: 0;
+  }
+
+  .nb-hint {
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+  }
+
+  .nb-view {
+    padding: var(--space-2) var(--space-3) var(--space-4);
+  }
+
+  .eq {
+    font-size: 1.375rem;
+  }
+
+  .eq-margin {
+    right: calc(100% + var(--gutter) - var(--rule) + 6px);
+    flex-direction: column;
+  }
+
+  .nb-drawer,
+  .nb-templates {
+    top: auto;
+    left: 0;
+    width: 100%;
+    height: min(70%, 560px);
+    border-radius: var(--radius-menu) var(--radius-menu) 0 0;
+  }
+
+  .nb-templates {
+    transform: translateY(100%);
+  }
+}
+
+/* Too tight for the word: the icon keeps its name in a tooltip. */
+@container notebook (max-width: 359px) {
+  .nb-actions .nb-templates-toggle {
+    width: 36px;
+    padding: 0;
+  }
+
+  .nb-templates-toggle .nb-label {
+    display: none;
+  }
+}
+
+@media (hover: none) {
+  .eq-margin {
+    opacity: 1;
+  }
+}

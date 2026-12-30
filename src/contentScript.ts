@@ -1,5 +1,10 @@
 import { addWatchModeHighlight, detectCaptchaFindings, solveCaptchaWithFallback } from "./agent/captchaSolver";
-import { classifyRole, findBestElementByHint, type AgentPageSnapshot, type InteractiveElement } from "./agent/domExtractor";
+import {
+  classifyRole,
+  findBestElementByHint,
+  type AgentPageSnapshot,
+  type InteractiveElement,
+} from "./agent/domExtractor";
 import {
   generateMousePath,
   randomScrollStep,
