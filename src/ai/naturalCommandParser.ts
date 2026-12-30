@@ -1,4 +1,9 @@
-import { type DocumentAction, type DocumentBlueprint, normalizeDocName, type WriteStyle } from "../google/documentBlueprint";
+import {
+  type DocumentAction,
+  type DocumentBlueprint,
+  normalizeDocName,
+  type WriteStyle,
+} from "../google/documentBlueprint";
 
 export interface ParsedNaturalCommand {
   blueprint: DocumentBlueprint;

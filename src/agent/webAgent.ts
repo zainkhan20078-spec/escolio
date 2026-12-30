@@ -85,7 +85,7 @@ export async function readCurrentPage(): Promise<ActivePageText> {
   return response.payload;
 }
 
-function parseActionLines(raw: string): AgentAction[] {
+export function parseActionLines(raw: string): AgentAction[] {
   const lines = raw
     .split("\n")
     .map((line) => line.trim())
@@ -126,8 +126,9 @@ function parseActionLines(raw: string): AgentAction[] {
     }
 
     if (/click/i.test(line)) {
-      const hint = line.match(/"([^"]+)"|'([^']+)'|click\s+(.+)/i);
-      const targetHint = (hint?.[1] ?? hint?.[2] ?? hint?.[3] ?? "button").trim();
+      // Quoted text first: a single pattern would match from "click" and keep the quotes.
+      const hint = line.match(/"([^"]+)"|'([^']+)'/) ?? line.match(/click()()\s+(.+)/i);
+      const targetHint = (hint?.[1] || hint?.[2] || hint?.[3] || "button").trim();
       actions.push({
         type: "click",
         targetHint,
@@ -175,6 +176,7 @@ function fallbackPlan(goal: string, elements: InteractiveElement[]): AgentAction
 async function generateActionPlan(goal: string, snapshot: AgentPageSnapshot): Promise<AgentAction[]> {
   const mapSummary = summarizeInteractiveMap(snapshot.interactiveMap, 24);
   const result = await routeAIRequest({
+    verbatim: true,
     prompt: [
       "Create a compact web automation action list.",
       "Return only action lines, max 6 lines.",
