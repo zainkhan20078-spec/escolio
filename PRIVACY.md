@@ -1,6 +1,6 @@
 # Privacy Notice
 
-**Draft for the StudyForge extension.** Before public distribution, verify these statements against the final build and Google/Chrome Web Store requirements, and publish this notice at a stable public URL.
+**Draft for the Escolio extension.** Before public distribution, verify these statements against the final build and Google/Chrome Web Store requirements, and publish this notice at a stable public URL.
 
 ## Information the extension handles
 

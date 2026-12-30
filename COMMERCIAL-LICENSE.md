@@ -1,12 +1,12 @@
-# Business use of StudyForge
+# Business use of Escolio
 
-StudyForge is free for individuals to use for personal, non-commercial purposes under the [LICENSE](LICENSE).
+Escolio is free for individuals to use for personal, non-commercial purposes under the [LICENSE](LICENSE).
 
 **Business use is not covered by that license.** You need written permission or a paid commercial license first.
 
 ## When you need permission
 
-- Using StudyForge at work or inside a company, including internally
+- Using Escolio at work or inside a company, including internally
 - Using it in client work or in a paid product or service
 - Selling it, hosting it for customers, or otherwise earning money from it
 - Using it on behalf of any organization, including schools, charities and government bodies
