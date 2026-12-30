@@ -30,11 +30,9 @@
     "dexie": "^4.4.6",
     "fflate": "^0.8.3",
     "lucide-react": "^1.97.0",
-    "node-unrar-js": "^2.0.2",
     "pdfjs-dist": "^6.2.108",
     "react": "19.2.6",
     "react-dom": "19.2.6",
-    "tesseract": {},
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
