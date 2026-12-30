@@ -47,7 +47,7 @@ npm run validate:production
 
 - [ ] Load the built `dist/` folder into a clean Chrome profile and check install, startup, side panel, and update/version behavior.
 - [ ] Test notebook editing, subject management, local persistence, export/import, and deletion.
-- [ ] Test offline behavior and queued/retried Google Docs sync, then verify Drive search and Google web search with production configuration.
+- [ ] Test offline behavior and queued/retried Google Docs sync, then verify Drive search with production configuration, and that Web opens a Google results tab.
 - [ ] Test each supported AI provider, key setup/removal, request failures, and the exact context users choose to send.
 - [ ] Test supported PDF/DOCX/text/archive/image ingestion, size-limit errors, OCR, screen capture, and page reading.
 - [ ] Test watch and auto web-agent modes and CAPTCHA notifications. Confirm the extension does not solve or bypass CAPTCHA challenges.

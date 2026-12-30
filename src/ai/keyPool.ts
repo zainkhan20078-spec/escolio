@@ -118,14 +118,6 @@ async function decryptText(cipherText: string): Promise<string> {
   return new TextDecoder().decode(plain);
 }
 
-export async function encryptLocalSecret(value: string): Promise<string> {
-  return encryptText(value);
-}
-
-export async function decryptLocalSecret(value: string): Promise<string> {
-  return decryptText(value);
-}
-
 export async function ensureDefaultProviders(): Promise<AIProvider[]> {
   await db.transaction("rw", [db.aiProviders, db.apiKeys], async () => {
     const existing = await db.aiProviders.toArray();

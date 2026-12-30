@@ -1,16 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  Copy,
-  FileText,
-  Globe,
-  HardDrive,
-  LoaderCircle,
-  Paperclip,
-  ScanText,
-  Settings2,
-} from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Check, Copy, FileText, Globe, HardDrive, LoaderCircle, Paperclip, ScanText } from "lucide-react";
 import { generateWithProvider } from "../ai/aiRouter";
 import { AnswerText } from "./AnswerText";
 import type { AIProvider } from "../storage/db";
@@ -18,7 +7,6 @@ import { ingestFiles } from "../ingest/fileIngestor";
 import { searchGoogleDrive, type GoogleDriveSearchResult } from "../google/googleDocsApi";
 import { captureAndReadScreen } from "../agent/screenReader";
 import { readCurrentPage } from "../agent/webAgent";
-import { getGoogleSearchEngineId, saveGoogleSearchConfig, type GoogleWebSearchResult } from "../google/googleSearch";
 
 export interface AISearchSource {
   notebookName: string;
@@ -108,10 +96,6 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
   const [attachedText, setAttachedText] = useState("");
   const [activePageText, setActivePageText] = useState("");
   const [driveResults, setDriveResults] = useState<GoogleDriveSearchResult[]>([]);
-  const [webResults, setWebResults] = useState<GoogleWebSearchResult[]>([]);
-  const [searchApiKey, setSearchApiKey] = useState("");
-  const [searchEngineId, setSearchEngineId] = useState("");
-  const [searchConfigStatus, setSearchConfigStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [failed, setFailed] = useState(false);
@@ -130,19 +114,6 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
     setFailed(true);
     setStatus(message);
   };
-
-  useEffect(() => {
-    void getGoogleSearchEngineId()
-      .then((engineId) => {
-        if (engineId) {
-          setSearchEngineId(engineId);
-          setSearchConfigStatus("Saved Google Search settings are ready.");
-        }
-      })
-      .catch((error: unknown) => {
-        setSearchConfigStatus(error instanceof Error ? error.message : "Could not load Google Search settings.");
-      });
-  }, []);
 
   // Pick up a new hand-off query from the sidebar (adjust-during-render
   // pattern instead of an effect).
@@ -222,47 +193,18 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
     }
   };
 
-  const handleSaveSearchConfig = async () => {
-    try {
-      await saveGoogleSearchConfig(searchApiKey, searchEngineId);
-      setSearchApiKey("");
-      setSearchConfigStatus("Search settings saved on this device.");
-    } catch (error) {
-      setSearchConfigStatus(error instanceof Error ? error.message : "Could not save Google Search settings.");
-    }
-  };
-
-  const handleWebSearch = async () => {
+  const handleWebSearch = () => {
     if (!query.trim()) {
       fail("Enter a phrase before searching the web.");
       return;
     }
-    if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
-      fail("Background web search is available from the installed Chrome extension.");
-      return;
+    const url = `https://www.google.com/search?q=${encodeURIComponent(query.trim())}`;
+    if (typeof chrome !== "undefined" && chrome.tabs?.create) {
+      void chrome.tabs.create({ url });
+    } else {
+      window.open(url, "_blank", "noopener");
     }
-    try {
-      setBusy(true);
-      setWebResults([]);
-      report("Searching the web in the extension background...");
-      const response = (await chrome.runtime.sendMessage({
-        type: "SEARCH_PUBLIC_WEB",
-        payload: { query: query.trim() },
-      })) as { ok: boolean; error?: string; results?: GoogleWebSearchResult[] };
-      if (!response.ok) {
-        throw new Error(response.error ?? "Google web search failed.");
-      }
-      setWebResults(response.results ?? []);
-      report(
-        response.results?.length
-          ? `Found ${response.results.length} web result(s). Nothing was opened in a new tab.`
-          : "No web results found.",
-      );
-    } catch (error) {
-      fail(`Web search failed: ${error instanceof Error ? error.message : "Unknown search error"}`);
-    } finally {
-      setBusy(false);
-    }
+    report("Opened Google in a new tab. Open a result, then press This page to use it in your question.");
   };
 
   const handleAskAI = async () => {
@@ -282,15 +224,11 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
     const selectedDriveContext = driveResults
       .map((result) => `Google Drive file: ${result.name}\n${result.text.slice(0, 5000)}`)
       .join("\n\n");
-    const selectedWebContext = webResults
-      .map((result) => `Web result: ${result.title}\nURL: ${result.link}\n${result.snippet}`)
-      .join("\n\n");
     const context = [
       attachedText && `User-attached files:\n${attachedText.slice(0, 12000)}`,
       activePageText && `User-requested page/screen context:\n${activePageText.slice(0, 12000)}`,
       selectedLocalContext && `Matching notebook notes:\n${selectedLocalContext.slice(0, 10000)}`,
       selectedDriveContext && `Matching Google Drive files:\n${selectedDriveContext.slice(0, 10000)}`,
-      selectedWebContext && `Google Search results:\n${selectedWebContext.slice(0, 10000)}`,
     ]
       .filter(Boolean)
       .join("\n\n---\n\n");
@@ -330,7 +268,7 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
   const sourceButtons = [
     { id: "files", text: "Add files", label: "Add files", Icon: Paperclip },
     { id: "drive", text: "Drive", label: "Search Google Drive", Icon: HardDrive },
-    { id: "web", text: "Web", label: "Search the web", Icon: Globe },
+    { id: "web", text: "Web", label: "Search the web in a new tab", Icon: Globe },
     { id: "page", text: "This page", label: "Read this page", Icon: FileText },
     { id: "screen", text: "Screen", label: "Read the screen", Icon: ScanText },
   ] as const;
@@ -338,7 +276,7 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
   const addSource = (id: (typeof sourceButtons)[number]["id"]) => {
     if (id === "files") fileInputRef.current?.click();
     else if (id === "drive") void handleDriveSearch();
-    else if (id === "web") void handleWebSearch();
+    else if (id === "web") handleWebSearch();
     else if (id === "page") void handleReadPage();
     else void handleReadScreen();
   };
@@ -454,7 +392,7 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
         </article>
       )}
 
-      {!hasQuery && !answer && driveResults.length === 0 && webResults.length === 0 && (
+      {!hasQuery && !answer && driveResults.length === 0 && (
         <div className="results">
           <h2>Try asking</h2>
           <ul>
@@ -526,67 +464,7 @@ export function AISearchWorkspace({ initialQuery, sources, providers, selectedPr
         </div>
       )}
 
-      {webResults.length > 0 && (
-        <div className="results">
-          <h2>
-            Web <span>{webResults.length}</span>
-          </h2>
-          <ul>
-            {webResults.map((result) => (
-              <li key={result.link}>
-                <h3>
-                  <a href={result.link} target="_blank" rel="noreferrer">
-                    {result.title}
-                  </a>
-                </h3>
-                <p>{result.snippet}</p>
-                <span className="result-url">{result.link}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
       <div className="view-footer">
-        <details className="disclosure">
-          <summary>
-            <Settings2 {...ICON} />
-            Set up web search
-            <ChevronDown {...ICON} />
-          </summary>
-          <div className="form-stack">
-            <p>
-              Web search needs a Google Programmable Search API key and a Search Engine ID. The key is encrypted in this
-              browser. Google receives what you search for.
-            </p>
-            <label className="field">
-              <span>Custom Search API key</span>
-              <input
-                className="input"
-                type="password"
-                value={searchApiKey}
-                onChange={(event) => setSearchApiKey(event.target.value)}
-                autoComplete="off"
-              />
-            </label>
-            <label className="field">
-              <span>Search Engine ID (cx)</span>
-              <input
-                className="input"
-                type="text"
-                value={searchEngineId}
-                onChange={(event) => setSearchEngineId(event.target.value)}
-                autoComplete="off"
-              />
-            </label>
-            <button type="button" className="btn" onClick={() => void handleSaveSearchConfig()}>
-              Save search settings
-            </button>
-            <p className="field-hint" role="status">
-              {searchConfigStatus}
-            </p>
-          </div>
-        </details>
         <p className="view-note">
           AI answers can be wrong, so check them against your notes or textbook. Google Drive asks for access the first
           time you search it.

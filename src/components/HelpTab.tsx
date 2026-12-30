@@ -128,8 +128,9 @@ export function HelpTab() {
       <div className="help-text">
         <h2>Sync with Google Docs</h2>
         <p>
-          Your notes are saved on this device as you type. Escolio also copies each notebook to a Google Doc; Google
-          asks you to sign in and allow this.
+          Your notes are saved on this device as you type. To copy them to Google Docs as well, choose{" "}
+          <strong>Connect Google Docs</strong> at the bottom of the left bar (on a narrow window, at the bottom of the
+          notebook list) and sign in to Google. Every subject is copied, including ones you added or archived.
         </p>
         <p>
           The Doc is a mirror. Each sync replaces what is in it with your latest notes, so do not write anything in the

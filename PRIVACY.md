@@ -12,7 +12,7 @@
 ## When information leaves the browser
 
 - When the user submits an AI prompt, the prompt and selected context are sent directly to the configured AI provider. Context can include notebook excerpts, uploaded-file text, Google Drive results, or page/screen content the user selected to read. The AI provider's privacy practices and retention terms apply.
-- When the user starts Google web search, the search query is sent to Google's Programmable Search API.
+- When the user presses **Web**, the words in the search box are sent to Google, which opens its results in a new tab.
 - Google Drive and Docs requests are sent to Google when the user starts those features or uses notebook synchronization. Google OAuth permissions are described in the extension's consent flow.
 - Custom AI providers receive requests directly from the browser according to the provider configuration.
 
