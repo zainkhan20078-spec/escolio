@@ -27,7 +27,7 @@ export const HOTKEY_REGISTRY: HotkeyDefinition[] = [
     id: "newNotebook",
     label: "New notebook",
     description: "Create a notebook.",
-    combo: "ctrl+shift+n",
+    combo: "alt+n",
     scope: "global",
     feature: "core",
   },

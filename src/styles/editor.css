@@ -199,6 +199,9 @@
   overflow: auto;
   padding: var(--space-1) calc(var(--pad) - var(--scrollbar)) 0;
   scrollbar-gutter: stable both-edges;
+  /* The standard properties would switch off the exact width set below. */
+  scrollbar-color: auto;
+  scrollbar-width: auto;
 }
 
 .nb-desk::-webkit-scrollbar {
@@ -404,8 +407,9 @@ textarea.page-text {
 .eq-node-delete {
   position: absolute;
   z-index: 2;
-  top: -22px;
-  right: calc(50% - 12px);
+  /* The top right corner is empty in every structure, so the button hides no text. */
+  top: -12px;
+  right: -14px;
   width: 24px;
   height: 24px;
   border: 1px solid var(--desk-line);

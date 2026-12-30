@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { convertMathAstToPlainText } from "../google/astToDocs";
 import {
   Copy,
   Ellipsis,
@@ -334,7 +335,10 @@ export function NotebookView({
             {renderHeader({})}
             <div className="view nb-view">
               <AIChat
-                notebookContext={`${content.math}\n\n${content.physics}\n\n${content.lengua}`}
+                notebookContext={[content.math, content.physics, content.lengua]
+                  .map((text) => convertMathAstToPlainText(text).text.trim())
+                  .filter(Boolean)
+                  .join("\n\n")}
                 currentValue={content.aiChat}
                 selectedProviderId={selectedProviderId}
                 onProviderChange={onProviderChange}
