@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Escolio">
+  <rect width="128" height="128" rx="26" fill="#17473a"/>
+  <path d="M62 24C48 24 44 31 44 42v8c0 9-5 14-15 14 10 0 15 5 15 14v8c0 11 4 18 18 18" fill="none" stroke="#ffe45e" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M70 46h32M70 82h22" fill="none" stroke="#f1f7f3" stroke-width="11" stroke-linecap="round"/>
+</svg>

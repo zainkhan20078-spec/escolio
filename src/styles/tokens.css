@@ -1,0 +1,72 @@
+/*
+ * Escolio design tokens. Every colour has one job; see docs/DESIGN.md.
+ */
+:root {
+  /* Board: the chalkboard-green frame around the page. */
+  --board: #17473a;
+  --board-deep: #103529;
+  --board-raised: #215647;
+  --board-line: #34695a;
+  --chalk: #f1f7f3;
+  --chalk-muted: #b4cfc3;
+
+  /* Page: the sheet the student writes on. */
+  --page: #ffffff;
+  --desk: #e8eeea;
+  --desk-line: #cdd9d2;
+  --grid: #dfe7f3;
+
+  /* Ink: printed text. */
+  --ink: #15231d;
+  --ink-soft: #4a5c54;
+  --ink-faint: #61736b;
+
+  /* Pen: anything the student fills in, plus links. */
+  --pen: #2443c0;
+  --pen-wash: #edf1fd;
+
+  /* Highlighter: where you are. Never used for text. */
+  --marker: #ffe45e;
+  --marker-wash: #fff6c7;
+
+  /* Margin: the red margin rule, errors and destructive actions. */
+  --margin: #e2647a;
+  --danger: #b3213c;
+  --danger-wash: #fdeef1;
+
+  --font-ui: "Atkinson Hyperlegible Next Variable", "Segoe UI", system-ui, sans-serif;
+  --font-text: "STIX Two Text Variable", "Cambria", Georgia, serif;
+  --font-math: "STIX Two Text Variable", "STIX Two Math", "Cambria Math", serif;
+
+  /* Type scale. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-title: 2.125rem;
+  --text-equation: 1.625rem;
+
+  /* One square of the notebook. Page content sits on this rhythm. */
+  --square: 24px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 36px;
+  --space-7: 48px;
+
+  /* Controls are softly squared; paper is nearly square; menus sit between. */
+  --radius-paper: 3px;
+  --radius-control: 6px;
+  --radius-menu: 10px;
+
+  --shadow-page: 0 1px 0 var(--desk-line), 0 14px 28px -22px rgb(16 53 41 / 45%);
+  --shadow-menu: 0 2px 4px rgb(16 53 41 / 10%), 0 16px 36px -10px rgb(16 53 41 / 32%);
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --fast: 120ms;
+  --medium: 220ms;
+}

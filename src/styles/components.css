@@ -1,0 +1,240 @@
+/* Shared primitives. Feature stylesheets compose these; they never restyle them. */
+
+.btn {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 14px;
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-control);
+  background: var(--page);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 560;
+  white-space: nowrap;
+  transition:
+    background-color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  border-color: var(--ink-faint);
+}
+
+.btn:active:not(:disabled) {
+  background: var(--desk);
+}
+
+.btn:disabled {
+  color: var(--ink-faint);
+  opacity: 0.6;
+}
+
+.btn--primary {
+  border-color: var(--board);
+  background: var(--board);
+  color: var(--chalk);
+}
+
+.btn--primary:hover:not(:disabled),
+.btn--primary:active:not(:disabled) {
+  border-color: var(--board-deep);
+  background: var(--board-deep);
+}
+
+.btn--primary:disabled {
+  color: var(--chalk);
+}
+
+.btn--quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn--quiet:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--desk);
+}
+
+.btn--danger {
+  color: var(--danger);
+}
+
+.btn--danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-wash);
+}
+
+.btn--icon {
+  width: 36px;
+  padding: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-sm);
+}
+
+.field > span:first-child,
+.field > label {
+  font-weight: 560;
+}
+
+.field-hint {
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+}
+
+.input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--desk-line);
+  border-radius: var(--radius-control);
+  background: var(--page);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.input::placeholder {
+  color: var(--ink-faint);
+}
+
+.input:hover {
+  border-color: var(--ink-faint);
+}
+
+.input:focus {
+  border-color: var(--pen);
+  outline: 2px solid var(--pen);
+  outline-offset: -1px;
+}
+
+textarea.input {
+  min-height: 96px;
+  padding: 10px 12px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* A sheet of plain paper: used by every view that is not the squared editor. */
+.sheet {
+  padding: var(--space-5);
+  border-radius: var(--radius-paper);
+  background: var(--page);
+  box-shadow: var(--shadow-page);
+}
+
+/* Disclosure row: a full-width summary with a chevron that turns when open. */
+.disclosure {
+  border-top: 1px solid var(--desk-line);
+}
+
+.disclosure > summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 560;
+}
+
+.disclosure > summary > svg:last-child {
+  margin-left: auto;
+  color: var(--ink-faint);
+  transition: transform var(--medium) var(--ease);
+}
+
+.disclosure[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.disclosure > div {
+  padding-bottom: var(--space-5);
+}
+
+/* Menu: attach to <details class="menu">. */
+.menu {
+  position: relative;
+}
+
+.menu > summary {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: var(--radius-control);
+}
+
+.menu-panel {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  border-radius: var(--radius-menu);
+  background: var(--page);
+  box-shadow: var(--shadow-menu);
+  color: var(--ink);
+}
+
+.menu-item {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+
+.menu-item:hover:not(:disabled) {
+  background: var(--desk);
+}
+
+.menu-item:disabled {
+  color: var(--ink-faint);
+  opacity: 0.6;
+}
+
+.menu-item--danger {
+  color: var(--danger);
+}
+
+.menu-item--danger:hover:not(:disabled) {
+  background: var(--danger-wash);
+}
+
+/* Highlighter stroke behind text: the only "you are here" treatment. */
+.marked {
+  background: linear-gradient(transparent 12%, var(--marker) 12% 88%, transparent 88%);
+  color: var(--ink);
+}
+
+.notice {
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--margin);
+  background: var(--danger-wash);
+  font-size: var(--text-sm);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 7px;
+  border: 1px solid var(--desk-line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--page);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  text-align: center;
+}
