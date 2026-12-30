@@ -20,7 +20,7 @@ import { EMPTY_MODULE_CONTENT } from "./notebook/notebookOps";
 
 export default function App() {
   const { status, report, reportError } = useStatus();
-  const syncSnapshot = useSync();
+  const sync = useSync(report, reportError);
   const { providers, selectedProviderId, setSelectedProviderId } = useProviders(reportError);
   const library = useNotebooks(reportError);
   const subjects = useSubjects(library, report, reportError);
@@ -63,7 +63,7 @@ export default function App() {
     <div className="app">
       <WorkspaceHeader
         nav={{ activeView, onNavigate: library.setActiveView }}
-        syncSnapshot={syncSnapshot}
+        sync={sync}
         aiKey={{ providers, selectedProviderId, onProviderChange: setSelectedProviderId }}
         backup={{
           isBusy: isBusy,
@@ -125,7 +125,7 @@ export default function App() {
                 <StudyOverview
                   notebooks={notebooks}
                   content={content}
-                  syncSnapshot={syncSnapshot}
+                  syncSnapshot={sync.snapshot}
                   onOpenNotebook={library.openNotebook}
                 />
               )}

@@ -1,19 +1,18 @@
 import { useState } from "react";
 import { ChevronDown, Ellipsis, Library, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import type { SyncSnapshot } from "../notebook/syncQueue";
 import { getNotebookSubjects } from "../storage/db";
 import { NotebookSidebar, type NotebookSidebarProps } from "./NotebookSidebar";
 import { AiKeyForm, type AiKeyProps } from "./shell/AiKeyForm";
 import { Menu } from "./shell/Menu";
 import { Modal } from "./shell/Modal";
 import { NavList, type NavProps } from "./shell/NavList";
-import { BackupItems, RailFooter, type BackupProps } from "./shell/RailFooter";
+import { BackupItems, RailFooter, type BackupProps, type SyncProps } from "./shell/RailFooter";
 
 interface WorkspaceHeaderProps {
   nav: NavProps;
   sidebar: NotebookSidebarProps;
-  syncSnapshot: SyncSnapshot;
+  sync: SyncProps;
   aiKey: AiKeyProps;
   backup: BackupProps;
 }
@@ -29,7 +28,7 @@ function Brand() {
   );
 }
 
-function Rail({ nav, sidebar, syncSnapshot, aiKey, backup }: WorkspaceHeaderProps) {
+function Rail({ nav, sidebar, sync, aiKey, backup }: WorkspaceHeaderProps) {
   const [collapsed, setCollapsed] = useState(false);
   const toggle = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
@@ -63,12 +62,12 @@ function Rail({ nav, sidebar, syncSnapshot, aiKey, backup }: WorkspaceHeaderProp
       ) : (
         <NotebookSidebar {...sidebar} />
       )}
-      <RailFooter syncSnapshot={syncSnapshot} aiKey={aiKey} backup={backup} compact={collapsed} />
+      <RailFooter sync={sync} aiKey={aiKey} backup={backup} compact={collapsed} />
     </header>
   );
 }
 
-function TopBar({ nav, sidebar, syncSnapshot, aiKey, backup }: WorkspaceHeaderProps) {
+function TopBar({ nav, sidebar, sync, aiKey, backup }: WorkspaceHeaderProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const notebook = sidebar.notebooks.find((item) => item.id === sidebar.activeNotebookId);
   const subject = notebook && getNotebookSubjects(notebook).find((item) => item.id === sidebar.activeModule);
@@ -135,7 +134,7 @@ function TopBar({ nav, sidebar, syncSnapshot, aiKey, backup }: WorkspaceHeaderPr
               onSearch={closing(sidebar.onSearch)}
             />
             <RailFooter
-              syncSnapshot={syncSnapshot}
+              sync={sync}
               aiKey={aiKey}
               backup={{ ...backup, onExport: closing(backup.onExport), onImport: closing(backup.onImport) }}
             />

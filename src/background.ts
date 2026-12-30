@@ -1,4 +1,4 @@
-import { searchGoogleWeb } from "./google/googleSearch";
+import { removeLegacySearchConfig } from "./storage/legacySearchConfig";
 import {
   appendTextChunk,
   applyHighlight,
@@ -13,16 +13,11 @@ import {
 } from "./google/googleDocsApi";
 import { splitIntoHumanChunks, TypewriterEngine } from "./typing/typewriterEngine";
 import type { DocumentBlueprint, HighlightDirective } from "./google/documentBlueprint";
-import { resolveNotebookDocId, syncNotebookSnapshot } from "./notebook/notebookSync";
+import { resolveNotebookDocId, syncNotebookSnapshot, type NotebookSyncPayload } from "./notebook/notebookSync";
 
 interface SyncNotebookMessage {
   type: "SYNC_NOTEBOOK_CHANGE";
-  payload: {
-    notebookId: number;
-    notebookName: string;
-    linkedGoogleDocId?: string | null;
-    content: unknown;
-  };
+  payload: NotebookSyncPayload;
 }
 
 interface AuthenticateMessage {
@@ -68,13 +63,6 @@ interface ReadDocStructureMessage {
   };
 }
 
-interface SearchPublicWebMessage {
-  type: "SEARCH_PUBLIC_WEB";
-  payload: {
-    query: string;
-  };
-}
-
 interface CaptchaManualRequiredMessage {
   type: "CAPTCHA_MANUAL_REQUIRED";
   payload: {
@@ -89,8 +77,7 @@ type BackgroundMessage =
   | GetNotebookDocTextMessage
   | OverwriteNotebookDocMessage
   | ExecuteDocBlueprintMessage
-  | ReadDocStructureMessage
-  | SearchPublicWebMessage;
+  | ReadDocStructureMessage;
 
 function isCaptchaManualRequiredMessage(value: unknown): value is CaptchaManualRequiredMessage {
   if (!value || typeof value !== "object" || !("type" in value) || value.type !== "CAPTCHA_MANUAL_REQUIRED") {
@@ -102,11 +89,7 @@ function isCaptchaManualRequiredMessage(value: unknown): value is CaptchaManualR
   return typeof value.payload.message === "string";
 }
 
-interface BackgroundQueueItem {
-  notebookId: number;
-  notebookName: string;
-  linkedGoogleDocId?: string | null;
-  content: unknown;
+interface BackgroundQueueItem extends NotebookSyncPayload {
   queuedAt: number;
 }
 
@@ -405,13 +388,7 @@ function isBackgroundMessage(value: unknown): value is BackgroundMessage {
     type === "GET_NOTEBOOK_DOC_TEXT" ||
     type === "OVERWRITE_NOTEBOOK_DOC" ||
     type === "EXECUTE_DOC_BLUEPRINT" ||
-    type === "READ_DOC_STRUCTURE" ||
-    (type === "SEARCH_PUBLIC_WEB" &&
-      "payload" in value &&
-      value.payload !== null &&
-      typeof value.payload === "object" &&
-      "query" in value.payload &&
-      typeof value.payload.query === "string")
+    type === "READ_DOC_STRUCTURE"
   );
 }
 
@@ -425,6 +402,9 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
   });
 
   chrome.runtime.onInstalled.addListener(() => {
+    void removeLegacySearchConfig().catch((error: unknown) => {
+      console.error("Unable to delete the old web search key.", error);
+    });
     chrome.alarms.create(SYNC_ALARM_NAME, {
       delayInMinutes: 1,
       periodInMinutes: 1,
@@ -521,21 +501,6 @@ if (typeof chrome !== "undefined" && chrome.runtime?.onMessage) {
             error instanceof Error ? error.message : "Unable to clear pending Google Docs sync queue.";
           sendResponse({ ok: false, error: errorMessage });
         });
-      return true;
-    }
-
-    if (message.type === "SEARCH_PUBLIC_WEB") {
-      void (async () => {
-        try {
-          const results = await searchGoogleWeb(message.payload.query);
-          sendResponse({ ok: true, results });
-        } catch (error) {
-          sendResponse({
-            ok: false,
-            error: error instanceof Error ? error.message : "Google web search failed.",
-          });
-        }
-      })();
       return true;
     }
 

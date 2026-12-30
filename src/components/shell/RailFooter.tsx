@@ -1,8 +1,14 @@
-import { Archive, Download, KeyRound, Upload } from "lucide-react";
+import { Archive, CloudUpload, Download, KeyRound, Upload } from "lucide-react";
 import type { SyncSnapshot } from "../../notebook/syncQueue";
 import { SyncStatusIndicator } from "../SyncStatusIndicator";
 import { AiKeyForm, type AiKeyProps } from "./AiKeyForm";
 import { Menu, MenuItem } from "./Menu";
+
+export interface SyncProps {
+  snapshot: SyncSnapshot;
+  connecting: boolean;
+  connect: () => Promise<void>;
+}
 
 export interface BackupProps {
   isBusy: boolean;
@@ -24,17 +30,36 @@ export function BackupItems({ isBusy, onExport, onImport }: BackupProps) {
 }
 
 interface RailFooterProps {
-  syncSnapshot: SyncSnapshot;
+  sync: SyncProps;
   aiKey: AiKeyProps;
   backup: BackupProps;
   compact?: boolean;
 }
 
-export function RailFooter({ syncSnapshot, aiKey, backup, compact }: RailFooterProps) {
+export function RailFooter({ sync, aiKey, backup, compact }: RailFooterProps) {
   const rowClass = compact ? "rail-action rail-action--icon" : "rail-action";
+  const { snapshot, connecting, connect } = sync;
+  const connectLabel = connecting
+    ? "Connecting…"
+    : snapshot.lastSyncedAt === null
+      ? "Connect Google Docs"
+      : "Reconnect Google Docs";
   return (
     <div className="rail-footer">
-      <SyncStatusIndicator snapshot={syncSnapshot} compact={compact} />
+      <SyncStatusIndicator snapshot={snapshot} compact={compact} />
+      {(snapshot.lastSyncedAt === null || snapshot.state === "error") && (
+        <button
+          type="button"
+          className={rowClass}
+          disabled={connecting}
+          aria-label={compact ? connectLabel : undefined}
+          title={compact ? connectLabel : undefined}
+          onClick={() => void connect()}
+        >
+          <CloudUpload size={18} strokeWidth={1.75} aria-hidden="true" />
+          {!compact && connectLabel}
+        </button>
+      )}
       <Menu
         label="AI key"
         align="start"

@@ -55,12 +55,25 @@ describe("translateNotebookPayloadToDocText", () => {
     expect(result.textToAppend).toContain("Math\n");
     expect(result.textToAppend).toContain("Physics\nF = ma");
     expect(result.textToAppend).not.toContain("Lengua");
-    expect(result.textToAppend).toContain("AI Chat\nanswer");
+    expect(result.textToAppend).toContain("AI Assistant\nanswer");
     expect(result.textToAppend.endsWith("\n")).toBe(true);
   });
 
   it("returns an empty append string when every subject is empty", () => {
     const result = translateNotebookPayloadToDocText({ math: "", physics: "", lengua: "", aiChat: "" });
     expect(result.textToAppend).toBe("");
+  });
+
+  it("writes physics equations as text, not as stored data", () => {
+    const { textToAppend } = translateNotebookPayloadToDocText({ physics: serializeMathDocument(buildDocument()) });
+    expect(textToAppend).toBe("Physics\nNotes here\n[Equation] x+ (1)/(2)\n");
+  });
+
+  it("uses subject names and order, and keeps content that has no listed subject", () => {
+    const { textToAppend } = translateNotebookPayloadToDocText({ math: "m", "custom-1": "kant", "custom-2": "lost" }, [
+      { id: "custom-1", name: "Filosofía" },
+      { id: "math", name: "Matemáticas" },
+    ]);
+    expect(textToAppend).toBe("Filosofía\nkant\n\nMatemáticas\nm\n\nOther notes\nlost\n");
   });
 });

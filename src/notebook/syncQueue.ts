@@ -1,4 +1,4 @@
-import { db, type JsonValue, type SyncQueueItem } from "../storage/db";
+import { getNotebookSubjects, db, type JsonValue, type SyncQueueItem } from "../storage/db";
 
 export type SyncIndicatorState = "synced" | "syncing" | "offline" | "error";
 
@@ -70,6 +70,10 @@ async function pushToGoogleDocs(change: SyncQueueItem): Promise<void> {
       notebookName: notebook.name,
       linkedGoogleDocId: notebook.linkedGoogleDocId ?? null,
       content: change.payload,
+      subjects: [...getNotebookSubjects(notebook), ...(notebook.archivedSubjects ?? [])].map(({ id, name }) => ({
+        id,
+        name,
+      })),
     },
   });
 
@@ -102,6 +106,27 @@ export async function enqueueNotebookChange(notebookId: number, payload: JsonVal
   }
 }
 
+/** Each item holds the whole notebook, so only the newest one per notebook is worth sending. */
+async function takeLatestPerNotebook(): Promise<SyncQueueItem[]> {
+  const pending = await db.syncQueue.where("status").anyOf(["queued", "failed"]).sortBy("queuedAt");
+  const latest = new Map(pending.map((item) => [item.notebookId, item]));
+  await db.syncQueue.bulkDelete(pending.filter((item) => latest.get(item.notebookId) !== item).map((item) => item.id!));
+  return [...latest.values()];
+}
+
+/** Asks Google for access (this opens Google's sign-in window), then sends what is waiting. */
+export async function connectGoogleDocs(): Promise<void> {
+  if (typeof chrome === "undefined" || !chrome.runtime?.sendMessage) {
+    throw new Error("Google Docs is available in the installed extension.");
+  }
+  const response = await chrome.runtime.sendMessage({ type: "AUTH_CONNECT_GOOGLE" });
+  if (!response?.ok) {
+    throw new Error(response?.error ?? "Google did not answer.");
+  }
+  // Waiting notes only: with nothing written yet there is nothing to send.
+  await flushSyncQueue();
+}
+
 export async function flushSyncQueue(): Promise<void> {
   if (flushInProgress) {
     flushRequested = true;
@@ -117,7 +142,7 @@ export async function flushSyncQueue(): Promise<void> {
   flushInProgress = true;
 
   try {
-    const pendingItems = await db.syncQueue.where("status").anyOf(["queued", "failed"]).sortBy("queuedAt");
+    const pendingItems = await takeLatestPerNotebook();
 
     for (const item of pendingItems) {
       if (!navigator.onLine) {

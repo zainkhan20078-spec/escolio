@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../storage/db";
-import { enqueueNotebookChange, flushSyncQueue, subscribeToSyncStatus } from "../notebook/syncQueue";
+import { connectGoogleDocs, enqueueNotebookChange, flushSyncQueue, subscribeToSyncStatus } from "../notebook/syncQueue";
 import { installChromeStorageMock, removeChromeMock } from "./helpers/chromeStorageMock";
 import { resetDb } from "./helpers/resetDb";
 
@@ -188,5 +188,32 @@ describe("flushSyncQueue", () => {
     expect(sendMessageMock.mock.calls[1][0]).toMatchObject({
       payload: { content: { math: "latest snapshot" } },
     });
+  });
+});
+
+describe("connectGoogleDocs", () => {
+  it("signs in, then sends only the newest version of each notebook", async () => {
+    sendMessageMock.mockResolvedValue({ ok: false, error: "not signed in" });
+    await enqueueWhileOffline(notebookId, { math: "old" });
+    await enqueueWhileOffline(notebookId, { math: "older" });
+    await flushSyncQueue();
+    await enqueueWhileOffline(notebookId, { math: "newest" });
+
+    sendMessageMock.mockClear().mockResolvedValue({ ok: true, docId: "doc" });
+    await connectGoogleDocs();
+
+    expect(sendMessageMock.mock.calls.map(([message]) => message.type)).toEqual([
+      "AUTH_CONNECT_GOOGLE",
+      "SYNC_NOTEBOOK_CHANGE",
+    ]);
+    expect(sendMessageMock.mock.calls[1][0].payload.content).toEqual({ math: "newest" });
+    expect(await db.syncQueue.where("status").anyOf(["queued", "failed"]).count()).toBe(0);
+  });
+
+  it("reports why Google refused and keeps the notes waiting", async () => {
+    await enqueueWhileOffline(notebookId, { math: "kept" });
+    sendMessageMock.mockResolvedValue({ ok: false, error: "The user did not approve access." });
+    await expect(connectGoogleDocs()).rejects.toThrow("did not approve");
+    expect(await db.syncQueue.count()).toBe(1);
   });
 });
