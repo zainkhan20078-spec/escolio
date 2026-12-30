@@ -15,15 +15,13 @@ function assert(condition, message) {
   }
 }
 
-const manifestPath = path.join(projectRoot, "manifest.json");
-const publicManifestPath = path.join(projectRoot, "public", "manifest.json");
+const manifestPath = path.join(projectRoot, "public", "manifest.json");
 const privacyPath = path.join(projectRoot, "PRIVACY.md");
 const packagePath = path.join(projectRoot, "package.json");
 const lockPath = path.join(projectRoot, "package-lock.json");
 const distManifestPath = path.join(projectRoot, "dist", "manifest.json");
 
 const manifest = readJson(manifestPath);
-const publicManifest = readJson(publicManifestPath);
 const privacyText = fs.readFileSync(privacyPath, "utf8");
 const packageJson = readJson(packagePath);
 const lock = readJson(lockPath);
@@ -35,10 +33,7 @@ const pdfjsVersion = lock.packages?.["node_modules/pdfjs-dist"]?.version;
 const pdfjsParts = typeof pdfjsVersion === "string" ? pdfjsVersion.split(".").map(Number) : [];
 
 assert(manifest.manifest_version === 3, "Manifest must use MV3 for Chrome extension release.");
-assert(publicManifest.manifest_version === 3, "Public manifest must use MV3 for Chrome extension release.");
-assert(JSON.stringify(manifest) === JSON.stringify(publicManifest), "Source and public manifests must match.");
 assert(/^\d+\.\d+\.\d+$/.test(manifest.version), "Manifest version must be semver-like.");
-assert(/^\d+\.\d+\.\d+$/.test(publicManifest.version), "Public manifest version must be semver-like.");
 assert(manifest.name && manifest.name.trim().length > 0, "Manifest name is required.");
 for (const iconPath of Object.values(manifest.icons ?? {})) {
   assert(fs.existsSync(path.join(projectRoot, "public", iconPath)), `Missing extension icon: ${iconPath}`);
@@ -48,14 +43,9 @@ for (const iconPath of Object.values(manifest.action?.default_icon ?? {})) {
 }
 assert(manifest.permissions?.includes("storage"), "Manifest must include storage permission.");
 assert(!manifest.permissions?.includes("scripting"), "Manifest must not request unused scripting permission.");
-assert(
-  !publicManifest.permissions?.includes("scripting"),
-  "Public manifest must not request unused scripting permission.",
-);
 assert(manifest.oauth2?.client_id, "Manifest must include a Google OAuth client ID for Drive sync.");
 assert(manifest.side_panel?.default_path === "index.html", "Extension side panel must point to the built UI.");
 assert(manifest.minimum_chrome_version, "Release manifest should declare a minimum Chrome version.");
-assert(publicManifest.minimum_chrome_version, "Public manifest should declare a minimum Chrome version.");
 assert(packageJson.engines?.node === ">=22.13.0", "Node.js release requirement must match the pinned PDF.js runtime.");
 assert(
   pdfjsParts.length === 3 &&
@@ -101,10 +91,14 @@ if (releaseBlockers.length > 0) {
 if (!fs.existsSync(distManifestPath)) {
   throw new Error("Build the extension before running production validation (dist/manifest.json is missing).");
 }
+assert(
+  !/^\s*(import|export)\b/.test(fs.readFileSync(path.join(projectRoot, "dist", "contentScript.js"), "utf8")),
+  "contentScript.js must be a classic script: Chrome cannot load content scripts that use import.",
+);
 const distManifest = readJson(distManifestPath);
 assert(JSON.stringify(manifest) === JSON.stringify(distManifest), "Built and source manifests must match.");
 for (const iconPath of Object.values(manifest.icons ?? {})) {
   assert(fs.existsSync(path.join(projectRoot, "dist", iconPath)), `Built extension is missing icon: ${iconPath}`);
 }
 
-console.log("Production validation passed: manifests, PDF.js, publisher contact, and hosted privacy policy.");
+console.log("Production validation passed: manifest, PDF.js, publisher contact, and hosted privacy policy.");
